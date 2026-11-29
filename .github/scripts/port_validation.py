@@ -72,7 +72,9 @@ def extract_ports(quests):
 
 def get_current_port_map():
     port_map = defaultdict(list)
-    ignore_ports = (53, 21116, 22000)
+    # 21114 to 21119: the RustDesk protocol ports, which clients expect on every
+    # RustDesk-compatible server (rust-desk, rust-desk-relay, neodesk)
+    ignore_ports = (53, 21114, 21115, 21116, 21117, 21118, 21119, 22000)
     dupe_found = False
     port_docs = []
     for path in sorted(APPS_ROOT_DIR.glob(f"*/*/{QUESTIONS_FILE}")):
