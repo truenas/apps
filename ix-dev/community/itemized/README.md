@@ -1,6 +1,6 @@
 # Itemized
 
-[Itemized](https://github.com/itemizedapp/itemized) is a self-hosted household inventory manager with expiration tracking, barcode scanning, shopping lists, push notifications, and universal QR label printing.
+[Itemized](https://itemizedapp.com) is a self-hosted household inventory manager with expiration tracking, barcode scanning, shopping lists, push notifications, and universal QR label printing.
 
 <!-- x-readme:warnings:start -->
 
