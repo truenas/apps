@@ -20,14 +20,21 @@ questions:
       type: dict
       attrs:
         - variable: relay_servers
-          label: Relay Address
+          label: Relay Servers
           description: |
-            The address clients reach this server at: the LAN address for devices in your network,
+            The addresses clients reach the relay at, as host or host:port: the LAN address for devices in your network,
             or the public address or DNS name for devices on the internet.</br>
+            The first one is the address handed to clients.</br>
             Empty, the server looks up its public address at every start.
           schema:
-            type: string
-            default: ""
+            type: list
+            default: []
+            items:
+              - variable: relay_server
+                label: Relay Server
+                schema:
+                  type: string
+                  required: true
         - variable: admin_password
           label: Admin Password
           description: |
@@ -40,7 +47,6 @@ questions:
             private: true
         - variable: additional_envs
           label: Additional Environment Variables
-          description: Configure additional environment variables for NeoDesk.
           schema:
             type: list
             default: []
@@ -90,7 +96,7 @@ questions:
       attrs:
         - variable: web_port
           label: WebUI Port
-          description: The web console, plain HTTP (port 3375 in the container).
+          description: The web console.
           schema:
             type: dict
             attrs:
@@ -184,57 +190,14 @@ questions:
                         required: true
                         $ref:
                           - definitions/node_bind_ip
-        - variable: nat_test_port
-          label: NAT Type Test Port
-          description: NAT type test. Clients use the signal port minus one.
-          schema:
-            type: dict
-            attrs:
-              - variable: bind_mode
-                label: Port Bind Mode
-                description: |
-                  The port bind mode.</br>
-                  - Publish: The port will be published on the host for external access.</br>
-                  - Expose: The port will be exposed for inter-container communication.</br>
-                  - None: The port will not be exposed or published.</br>
-                  Note: If the Dockerfile defines an EXPOSE directive,
-                  the port will still be exposed for inter-container communication regardless of this setting.
-                schema:
-                  type: string
-                  default: "published"
-                  enum:
-                    - value: "published"
-                      description: Publish port on the host for external access
-                    - value: "exposed"
-                      description: Expose port for inter-container communication
-                    - value: ""
-                      description: None
-              - variable: port_number
-                label: Port Number
-                schema:
-                  type: int
-                  default: 21115
-                  min: 1
-                  max: 65535
-                  required: true
-              - variable: host_ips
-                label: Host IPs
-                description: IPs on the host to bind this port
-                schema:
-                  type: list
-                  show_if: [["bind_mode", "=", "published"]]
-                  default: []
-                  items:
-                    - variable: host_ip
-                      label: Host IP
-                      schema:
-                        type: string
-                        required: true
-                        $ref:
-                          - definitions/node_bind_ip
         - variable: signal_port
           label: Signal Port
-          description: ID server (signal), TCP and UDP. The port clients set as ID server.
+          description: |
+            ID server (signal), TCP and UDP. The port clients set as ID server.</br>
+            Also publishes:</br>
+            - Signal Over WebSocket for web clients (This port + 2)</br>
+            - NAT Type Test (This port -1)</br>
+            - API for RustDesk clients (This port -2)
           schema:
             type: dict
             attrs:
@@ -282,7 +245,10 @@ questions:
                           - definitions/node_bind_ip
         - variable: relay_port
           label: Relay Port
-          description: Relay, TCP.
+          description: |
+            Relay, TCP.</br>
+            Also publishes:</br>
+            - The Relay over Websocket for web clients (This port +2)
           schema:
             type: dict
             attrs:
@@ -310,150 +276,6 @@ questions:
                 schema:
                   type: int
                   default: 21117
-                  min: 1
-                  max: 65535
-                  required: true
-              - variable: host_ips
-                label: Host IPs
-                description: IPs on the host to bind this port
-                schema:
-                  type: list
-                  show_if: [["bind_mode", "=", "published"]]
-                  default: []
-                  items:
-                    - variable: host_ip
-                      label: Host IP
-                      schema:
-                        type: string
-                        required: true
-                        $ref:
-                          - definitions/node_bind_ip
-        - variable: ws_signal_port
-          label: WebSocket Signal Port
-          description: Signal over WebSocket, for web clients.
-          schema:
-            type: dict
-            attrs:
-              - variable: bind_mode
-                label: Port Bind Mode
-                description: |
-                  The port bind mode.</br>
-                  - Publish: The port will be published on the host for external access.</br>
-                  - Expose: The port will be exposed for inter-container communication.</br>
-                  - None: The port will not be exposed or published.</br>
-                  Note: If the Dockerfile defines an EXPOSE directive,
-                  the port will still be exposed for inter-container communication regardless of this setting.
-                schema:
-                  type: string
-                  default: "published"
-                  enum:
-                    - value: "published"
-                      description: Publish port on the host for external access
-                    - value: "exposed"
-                      description: Expose port for inter-container communication
-                    - value: ""
-                      description: None
-              - variable: port_number
-                label: Port Number
-                schema:
-                  type: int
-                  default: 21118
-                  min: 1
-                  max: 65535
-                  required: true
-              - variable: host_ips
-                label: Host IPs
-                description: IPs on the host to bind this port
-                schema:
-                  type: list
-                  show_if: [["bind_mode", "=", "published"]]
-                  default: []
-                  items:
-                    - variable: host_ip
-                      label: Host IP
-                      schema:
-                        type: string
-                        required: true
-                        $ref:
-                          - definitions/node_bind_ip
-        - variable: ws_relay_port
-          label: WebSocket Relay Port
-          description: Relay over WebSocket, for web clients.
-          schema:
-            type: dict
-            attrs:
-              - variable: bind_mode
-                label: Port Bind Mode
-                description: |
-                  The port bind mode.</br>
-                  - Publish: The port will be published on the host for external access.</br>
-                  - Expose: The port will be exposed for inter-container communication.</br>
-                  - None: The port will not be exposed or published.</br>
-                  Note: If the Dockerfile defines an EXPOSE directive,
-                  the port will still be exposed for inter-container communication regardless of this setting.
-                schema:
-                  type: string
-                  default: "published"
-                  enum:
-                    - value: "published"
-                      description: Publish port on the host for external access
-                    - value: "exposed"
-                      description: Expose port for inter-container communication
-                    - value: ""
-                      description: None
-              - variable: port_number
-                label: Port Number
-                schema:
-                  type: int
-                  default: 21119
-                  min: 1
-                  max: 65535
-                  required: true
-              - variable: host_ips
-                label: Host IPs
-                description: IPs on the host to bind this port
-                schema:
-                  type: list
-                  show_if: [["bind_mode", "=", "published"]]
-                  default: []
-                  items:
-                    - variable: host_ip
-                      label: Host IP
-                      schema:
-                        type: string
-                        required: true
-                        $ref:
-                          - definitions/node_bind_ip
-        - variable: legacy_api_port
-          label: Legacy API Port
-          description: The API for RustDesk clients whose API server field is empty.
-          schema:
-            type: dict
-            attrs:
-              - variable: bind_mode
-                label: Port Bind Mode
-                description: |
-                  The port bind mode.</br>
-                  - Publish: The port will be published on the host for external access.</br>
-                  - Expose: The port will be exposed for inter-container communication.</br>
-                  - None: The port will not be exposed or published.</br>
-                  Note: If the Dockerfile defines an EXPOSE directive,
-                  the port will still be exposed for inter-container communication regardless of this setting.
-                schema:
-                  type: string
-                  default: "published"
-                  enum:
-                    - value: "published"
-                      description: Publish port on the host for external access
-                    - value: "exposed"
-                      description: Expose port for inter-container communication
-                    - value: ""
-                      description: None
-              - variable: port_number
-                label: Port Number
-                schema:
-                  type: int
-                  default: 21114
                   min: 1
                   max: 65535
                   required: true
@@ -573,6 +395,7 @@ questions:
           description: The docker networks to join
           schema:
             type: list
+            show_if: [["host_network", "=", false]]
             default: []
             items:
               - variable: network
@@ -652,11 +475,17 @@ questions:
                                           "null": true
                                       - variable: priority
                                         label: Priority (Optional)
-                                        description: Indicates in which order Compose connects the service's containers
-                                          to its networks.
+                                        description: Indicates in which order Compose connects the service’s containers to its networks.
                                         schema:
                                           type: int
                                           "null": true
+        - variable: host_network
+          label: Host Network
+          description: |
+            Bind to the host network. It's recommended to keep this disabled.
+          schema:
+            type: boolean
+            default: false
   - variable: storage
     label: ""
     group: Storage Configuration
@@ -664,8 +493,8 @@ questions:
       type: dict
       attrs:
         - variable: data
-          label: Server Data Storage
-          description: The server's key pair, database and keys at /opt/neodesk/data. Clients trust the key pair, keep it in backups.
+          label: Data Storage
+          description: The server's key pair, database and keys. Clients trust the key pair, keep it in backups.
           schema:
             type: dict
             attrs:
@@ -741,7 +570,7 @@ questions:
                         required: true
         - variable: console
           label: Console Data Storage
-          description: The console's own files at /app/data, such as uploaded pictures, fonts and support agent builds.
+          description: The console's own files, such as uploaded pictures, fonts and support agent builds.
           schema:
             type: dict
             attrs:
