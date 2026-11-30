@@ -1,0 +1,38 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+
+{% set c1 = tpl.add_container(values.consts.josi_container_name, "image") %}
+
+{# Josi runs its own services under systemd inside the container: it needs privileged mode, the host's cgroups and a terminal. #}
+{% do c1.healthcheck.use_built_in() %}
+{% do c1.set_privileged(true) %}
+{% do c1.remove_security_opt("no-new-privileges") %}
+{% do c1.set_cgroup("host") %}
+{% do c1.set_tty(true) %}
+
+{% do c1.environment.add_env("JOSI_HOST_PORT", values.network.web_port.port_number) %}
+{% do c1.environment.add_env("JOSI_BACKUP_DIR", "/backups") %}
+{% if values.josi.host_address %}
+  {% do c1.environment.add_env("JOSI_HOST_ADDRESS", values.josi.host_address) %}
+{% endif %}
+{% if values.josi.public_url %}
+  {% do c1.environment.add_env("JOSI_PUBLIC_URL", values.josi.public_url) %}
+{% endif %}
+{% do c1.environment.add_user_envs(values.josi.additional_envs) %}
+
+{% do c1.add_port(values.network.web_port, {"container_port": values.consts.josi_internal_port}) %}
+
+{% do c1.add_storage("/var/lib/josi", values.storage.data) %}
+{% do c1.add_storage("/var/lib/josi-pc", values.storage.pc) %}
+{% do c1.add_storage("/etc/josi", values.storage.etc) %}
+{% do c1.add_storage("/home/josi", values.storage.home) %}
+{% do c1.add_storage("/backups", values.storage.backups) %}
+
+{% for store in values.storage.additional_storage %}
+  {% do c1.add_storage(store.mount_path, store) %}
+{% endfor %}
+
+{% do tpl.portals.add(values.network.web_port, {"scheme": "http"}) %}
+{% do tpl.notes.set_body(values.consts.notes_body) %}
+{% do tpl.notes.declare_risk("privileged") %}
+
+{{ tpl.render() | tojson }}
