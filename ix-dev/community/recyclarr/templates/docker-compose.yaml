@@ -5,13 +5,20 @@
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
-{% do c1.healthcheck.disable() %}
+{# The server only listens after the first guide download, which can take minutes #}
+{% do c1.healthcheck.set_test("wget", {"port": values.network.metrics_port.port_number, "path": "/livez", "busybox": true}) %}
+{% do c1.healthcheck.set_start_period(300) %}
 
 {% do c1.environment.add_env("RECYCLARR_CONFIG_DIR", values.consts.config_path) %}
-{% do c1.environment.add_env("RECYCLARR_CREATE_CONFIG", values.recyclarr.create_config) %}
-{% do c1.environment.add_env("CRON_SCHEDULE", values.recyclarr.cron_schedule) %}
+{% do c1.environment.add_env("ASPNETCORE_URLS", "http://0.0.0.0:%d" | format(values.network.api_port.port_number)) %}
+{% do c1.environment.add_env("RECYCLARR_SERVER_URL", "http://127.0.0.1:%d" | format(values.network.api_port.port_number)) %}
+{% do c1.environment.add_env("ASPNETCORE_MANAGEMENTPORT", values.network.metrics_port.port_number) %}
+{% do c1.environment.add_env("RECYCLARR_API_KEY", values.recyclarr.api_key) %}
 
 {% do c1.environment.add_user_envs(values.recyclarr.additional_envs) %}
+
+{% do c1.add_port(values.network.api_port) %}
+{% do c1.add_port(values.network.metrics_port) %}
 
 {% do c1.add_storage(values.consts.config_path, values.storage.config) %}
 {% do perm_container.add_or_skip_action("config", values.storage.config, perms_config) %}
