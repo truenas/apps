@@ -78,6 +78,12 @@ module.exports = {
       pinDigests: false,
     },
     {
+      // Never pin HexOS. It updates itself after the claim, so the catalog stays on a bare latest.
+      matchDatasources: ["docker"],
+      matchPackageNames: ["eshtek/hexos"],
+      pinDigests: false,
+    },
+    {
       matchManagers: ["github-actions"],
       addLabels: ["actions"],
       groupName: "gh-actions",
@@ -460,6 +466,11 @@ module.exports = {
       // noweb-*, gows-*, chrome-* and arm-* tags are never picked.
       "^(?<compatibility>latest)-(?<major>\\d{4})\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
       ["devlikeapro/waha"],
+    ),
+    customVersioning(
+      // 0.1.0-beta.1 (beta tags only, stable releases are bumped manually).
+      "^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-beta\\.(?<build>\\d+)$",
+      ["ghcr.io/prusa3d/prusa-connect"],
     ),
   ],
 };

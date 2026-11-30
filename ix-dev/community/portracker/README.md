@@ -6,8 +6,18 @@ portracker provides a live, accurate map of your network by auto-discovering ser
 
 <!-- x-readme:warnings:start -->
 
-⚠️ **WARNING:** This app has access to the Docker socket, which gives it full control over all containers and effectively root access to the system.
+**!!! WARNING !!!**
 
-Misconfiguration or a malicious update can compromise data integrity, security, or system stability. Install at your own risk.
+This application can be granted additional elevated permissions beyond standard containerization protections, depending on the configuration. Use at your own risk.
+
+The following additional privileges may be enabled from installing this application:
+
+• Disabled Security Profiles
+
+• Docker Socket Access
+
+• Host Networking
+
+• Host Process Namespace
 
 <!-- x-readme:warnings:end -->
