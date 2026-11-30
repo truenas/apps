@@ -14,8 +14,6 @@
   "db_config.type": "sqlite",
   "db_config.db_path": "%s/crowdsec.db"|format(values.consts.data_dir),
   "config_paths.data_dir": values.consts.data_dir,
-  "plugin_config.user": "root",
-  "plugin_config.group": "root",
 } %}
 {% do init.set_user(0, 0) %}
 {% do init.setup_as_helper() %}
@@ -24,6 +22,8 @@
 {% do init.add_storage("/etc/crowdsec", values.storage.config) %}
 
 {% do c1.set_user(0, 0) %}
+{# Notification plugins are started as plugin_config.user/group (nobody by default) #}
+{% do c1.add_caps(["SETGID", "SETUID"]) %}
 {% do c1.healthcheck.set_test("wget", {"port": values.network.lapi_port.port_number, "path": "/health", "scheme": scheme, "busybox": true}) %}
 {% do c1.depends.add_dependency(values.consts.init_container_name, "service_completed_successfully") %}
 
