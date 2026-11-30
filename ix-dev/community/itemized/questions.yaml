@@ -56,7 +56,7 @@ questions:
       attrs:
         - variable: user
           label: User ID
-          description: The user ID that Itemized data files will be owned by.
+          description: The user id that Itemized files will be owned by.
           schema:
             type: int
             min: 568
@@ -64,7 +64,7 @@ questions:
             required: true
         - variable: group
           label: Group ID
-          description: The group ID that Itemized data files will be owned by.
+          description: The group id that Itemized files will be owned by.
           schema:
             type: int
             min: 568
@@ -76,6 +76,53 @@ questions:
     schema:
       type: dict
       attrs:
+        - variable: web_port
+          label: WebUI Port
+          schema:
+            type: dict
+            attrs:
+              - variable: bind_mode
+                label: Port Bind Mode
+                description: |
+                  The port bind mode.</br>
+                  - Publish: The port will be published on the host for external access.</br>
+                  - Expose: The port will be exposed for inter-container communication.</br>
+                  - None: The port will not be exposed or published.</br>
+                  Note: If the Dockerfile defines an EXPOSE directive,
+                  the port will still be exposed for inter-container communication regardless of this setting.
+                schema:
+                  type: string
+                  default: "published"
+                  enum:
+                    - value: "published"
+                      description: Publish port on the host for external access
+                    - value: "exposed"
+                      description: Expose port for inter-container communication
+                    - value: ""
+                      description: None
+              - variable: port_number
+                label: Port Number
+                schema:
+                  type: int
+                  default: 30639
+                  min: 1
+                  max: 65535
+                  required: true
+              - variable: host_ips
+                label: Host IPs
+                description: IPs on the host to bind this port
+                schema:
+                  type: list
+                  show_if: [["bind_mode", "=", "published"]]
+                  default: []
+                  items:
+                    - variable: host_ip
+                      label: Host IP
+                      schema:
+                        type: string
+                        required: true
+                        $ref:
+                          - definitions/node_bind_ip
         - variable: networks
           label: Networks
           description: The docker networks to join
@@ -161,7 +208,7 @@ questions:
                                           "null": true
                                       - variable: priority
                                         label: Priority (Optional)
-                                        description: Indicates in which order Compose connects the service's containers to its networks.
+                                        description: Indicates in which order Compose connects the service’s containers to its networks.
                                         schema:
                                           type: int
                                           "null": true
@@ -172,53 +219,6 @@ questions:
           schema:
             type: boolean
             default: false
-        - variable: web_port
-          label: WebUI Port
-          schema:
-            type: dict
-            attrs:
-              - variable: bind_mode
-                label: Port Bind Mode
-                description: |
-                  The port bind mode.</br>
-                  - Publish: The port will be published on the host for external access.</br>
-                  - Expose: The port will be exposed for inter-container communication.</br>
-                  - None: The port will not be exposed or published.</br>
-                  Note: If the Dockerfile defines an EXPOSE directive,
-                  the port will still be exposed for inter-container communication regardless of this setting.
-                schema:
-                  type: string
-                  default: "published"
-                  enum:
-                    - value: "published"
-                      description: Publish port on the host for external access
-                    - value: "exposed"
-                      description: Expose port for inter-container communication
-                    - value: ""
-                      description: None
-              - variable: port_number
-                label: Port Number
-                schema:
-                  type: int
-                  default: 30634
-                  min: 1
-                  max: 65535
-                  required: true
-              - variable: host_ips
-                label: Host IPs
-                description: IPs on the host to bind this port
-                schema:
-                  type: list
-                  show_if: [["bind_mode", "=", "published"]]
-                  default: []
-                  items:
-                    - variable: host_ip
-                      label: Host IP
-                      schema:
-                        type: string
-                        required: true
-                        $ref:
-                          - definitions/node_bind_ip
   - variable: storage
     label: ""
     group: Storage Configuration
@@ -226,7 +226,7 @@ questions:
       type: dict
       attrs:
         - variable: data
-          label: Itemized Data Storage
+          label: Data Storage
           description: The path to store the Itemized SQLite database and data.
           schema:
             type: dict
@@ -316,55 +316,34 @@ questions:
                       label: Type
                       description: |
                         ixVolume: Is dataset created automatically by the system.</br>
-                        Host Path: Is a path that already exists on the system.
+                        Host Path: Is a path that already exists on the system.</br>
+                        SMB Share: Is a SMB share that is mounted to as a volume.</br>
+                        NFS Share: Is a NFS share that is mounted to as a volume.
                       schema:
                         type: string
                         required: true
-                        default: "host_path"
+                        default: "ix_volume"
                         enum:
                           - value: "host_path"
                             description: Host Path (Path that already exists on the system)
                           - value: "ix_volume"
                             description: ixVolume (Dataset created automatically by the system)
-                    - variable: mount_path
-                      label: Mount Path
-                      description: Path where the storage will be mounted inside the container.
-                      schema:
-                        type: path
-                        required: true
+                          - value: "cifs"
+                            description: SMB/CIFS Share (Mounts a volume to a SMB share)
+                          - value: "nfs"
+                            description: NFS Share (Mounts a volume to a NFS share)
                     - variable: read_only
                       label: Read Only
-                      description: Mount the storage as read-only.
+                      description: Mount the volume as read only.
                       schema:
                         type: boolean
                         default: false
-                    - variable: ix_volume_config
-                      label: ixVolume Configuration
-                      description: The configuration for the ixVolume dataset.
+                    - variable: mount_path
+                      label: Mount Path
+                      description: The path inside the container to mount the storage.
                       schema:
-                        type: dict
-                        show_if: [["type", "=", "ix_volume"]]
-                        $ref:
-                          - "normalize/ix_volume"
-                        attrs:
-                          - variable: acl_enable
-                            label: Enable ACL
-                            description: Enable ACL for the storage.
-                            schema:
-                              type: boolean
-                              default: false
-                          - variable: dataset_name
-                            label: Dataset Name
-                            description: The name of the dataset to use for storage.
-                            schema:
-                              type: string
-                              required: true
-                          - variable: acl_entries
-                            label: ACL Configuration
-                            schema:
-                              type: dict
-                              show_if: [["acl_enable", "=", true]]
-                              attrs: []
+                        type: path
+                        required: true
                     - variable: host_path_config
                       label: Host Path Configuration
                       schema:
@@ -391,6 +370,92 @@ questions:
                             schema:
                               type: hostpath
                               show_if: [["acl_enable", "=", false]]
+                              required: true
+                    - variable: ix_volume_config
+                      label: ixVolume Configuration
+                      description: The configuration for the ixVolume dataset.
+                      schema:
+                        type: dict
+                        show_if: [["type", "=", "ix_volume"]]
+                        $ref:
+                          - "normalize/ix_volume"
+                        attrs:
+                          - variable: acl_enable
+                            label: Enable ACL
+                            description: Enable ACL for the storage.
+                            schema:
+                              type: boolean
+                              default: false
+                          - variable: dataset_name
+                            label: Dataset Name
+                            description: The name of the dataset to use for storage.
+                            schema:
+                              type: string
+                              required: true
+                              default: "storage_entry"
+                          - variable: acl_entries
+                            label: ACL Configuration
+                            schema:
+                              type: dict
+                              show_if: [["acl_enable", "=", true]]
+                              attrs: []
+                              $ref:
+                                - "normalize/acl"
+                    - variable: cifs_config
+                      label: SMB Configuration
+                      description: The configuration for the SMB dataset.
+                      schema:
+                        type: dict
+                        show_if: [["type", "=", "cifs"]]
+                        attrs:
+                          - variable: server
+                            label: Server
+                            description: The server to mount the SMB share.
+                            schema:
+                              type: string
+                              required: true
+                          - variable: path
+                            label: Path
+                            description: The path to mount the SMB share.
+                            schema:
+                              type: string
+                              required: true
+                          - variable: username
+                            label: Username
+                            description: The username to use for the SMB share.
+                            schema:
+                              type: string
+                              required: true
+                          - variable: password
+                            label: Password
+                            description: The password to use for the SMB share.
+                            schema:
+                              type: string
+                              required: true
+                              private: true
+                          - variable: domain
+                            label: Domain
+                            description: The domain to use for the SMB share.
+                            schema:
+                              type: string
+                    - variable: nfs_config
+                      label: NFS Configuration
+                      description: The configuration for the NFS dataset.
+                      schema:
+                        type: dict
+                        show_if: [["type", "=", "nfs"]]
+                        attrs:
+                          - variable: server
+                            label: Server
+                            description: The server to mount the NFS share.
+                            schema:
+                              type: string
+                              required: true
+                          - variable: path
+                            label: Path
+                            description: The path to mount the NFS share.
+                            schema:
+                              type: string
                               required: true
   - variable: labels
     label: ""
@@ -423,16 +488,11 @@ questions:
                     - variable: container
                       label: Container
                       schema:
-                        type: dict
-                        attrs:
-                          - variable: name
-                            label: Container Name
-                            schema:
-                              type: string
-                              required: true
-                              enum:
-                                - value: itemized
-                                  description: itemized
+                        type: string
+                        required: true
+                        enum:
+                          - value: itemized
+                            description: itemized
   - variable: resources
     label: ""
     group: Resources Configuration
