@@ -3,16 +3,13 @@
 {% set c1 = tpl.add_container(values.consts.monitor_container_name, "image") %}
 
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
-{% set perms_config = {"uid": values.consts.user_id, "gid": values.consts.group_id, "mode": "check"} %}
+{% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check", "recursive": true} %}
 
-{% do c1.set_user(values.consts.user_id, values.consts.group_id) %}
+{% do c1.set_user(values.run_as.user, values.run_as.group) %}
 {# TrueNAS prepares the storage before starting the monitor. #}
 {% do c1.set_entrypoint(["waitress-serve"]) %}
 {% do c1.set_command(["--host=0.0.0.0", "--port=8765", "--threads=6", "app.app:app"]) %}
-{% do c1.healthcheck.set_custom_test([
-  "CMD", "python", "-c",
-  "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3).read()",
-]) %}
+{% do c1.healthcheck.set_test("http", {"port": 8765, "path": "/health"}) %}
 
 {% do c1.environment.add_env("DASHBOARD_PASSWORD", values.monitor.dashboard_password) %}
 {% do c1.environment.add_env("SECRET_KEY", values.monitor.secret_key) %}
