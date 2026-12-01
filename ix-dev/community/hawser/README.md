@@ -1,8 +1,7 @@
 # Hawser
 
 [Hawser](https://github.com/Finsys/hawser) is the agent for [Dockhand](https://dockhand.pro).
-It lets a remote Dockhand server manage this system's Docker, either by listening for Dockhand
-(Standard mode) or by connecting out to it (Edge mode).
+It lets a remote Dockhand server manage this system's Docker, either by listening for Dockhand (Standard mode) or by connecting out to it (Edge mode).
 
 <!-- x-readme:warnings:start -->
 
