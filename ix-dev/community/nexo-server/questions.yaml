@@ -24,8 +24,30 @@ questions:
           description: Name shown to users in the panel and in the Nexo app.
           schema:
             type: string
-            default: "My organization"
+            default: ""
             required: true
+        - variable: admin_user
+          label: First Administrator Username
+          description: |
+            Only used on the first start, when there are no users yet.</br>
+            Its temporary password is printed in the container logs.
+          schema:
+            type: string
+            default: ""
+            required: true
+        - variable: master_key
+          label: Master Key
+          description: |
+            32 random bytes in base64 that encrypt the stored server credentials</br>
+            Generate with: openssl rand -base64 32</br>
+            Do not change it once servers have been added: their credentials would become unreadable.
+          schema:
+            type: string
+            default: ""
+            private: true
+            required: true
+            min_length: 44
+            max_length: 44
         - variable: public_url
           label: Public URL
           description: |
@@ -49,27 +71,7 @@ questions:
             The client address is then taken from the last X-Forwarded-For entry, added by the proxy.
           schema:
             type: boolean
-            default: true
-        - variable: master_key
-          label: Master Key
-          description: |
-            32 random bytes in base64 that encrypt the stored server credentials
-            Generate with: openssl rand -base64 32</br>
-            Do not change it once servers have been added: their credentials would become unreadable.
-          schema:
-            type: string
-            default: ""
-            private: true
-            required: true
-            min_length: 44
-            max_length: 44
-        - variable: admin_user
-          label: First Administrator Username
-          description: Only used on the first start, when there are no users yet.
-          schema:
-            type: string
-            default: "admin"
-            required: true
+            default: false
         - variable: record_sessions
           label: Record Terminal Sessions
           description: Record terminal output of SSH sessions (can also be disabled per host).
@@ -251,6 +253,7 @@ questions:
           description: The docker networks to join
           schema:
             type: list
+            show_if: [["host_network", "=", false]]
             default: []
             items:
               - variable: network
@@ -330,12 +333,17 @@ questions:
                                           "null": true
                                       - variable: priority
                                         label: Priority (Optional)
-                                        description:
-                                          Indicates in which order Compose connects the service's containers
-                                          to its networks.
+                                        description: Indicates in which order Compose connects the service’s containers to its networks.
                                         schema:
                                           type: int
                                           "null": true
+        - variable: host_network
+          label: Host Network
+          description: |
+            Bind to the host network. It's recommended to keep this disabled.
+          schema:
+            type: boolean
+            default: false
 
   - variable: storage
     label: ""
@@ -344,8 +352,8 @@ questions:
       type: dict
       attrs:
         - variable: data
-          label: Nexo Server Data Storage
-          description: Database, gateway host key and session recordings. Back it up.
+          label: Data Storage
+          description: Database, gateway host key and session recordings.
           schema:
             type: dict
             attrs:
@@ -425,7 +433,7 @@ questions:
             type: list
             default: []
             items:
-              - variable: storageEntry
+              - variable: storage_entry
                 label: Storage Entry
                 schema:
                   type: dict
