@@ -4,13 +4,6 @@
 fork of PlainNVR focused on continuous RTSP recording and a modern operations
 experience.
 
-It includes an installable PWA camera wall, kiosk mode, multiple grid layouts,
-hover PTZ controls, role-based access, go2rtc live viewing, and optional Home
-Assistant endpoints. Recordings and the SQLite database use the separately
-configured recordings and data volumes.
-
-The first visit opens administrator account setup in the web interface.
-
 <!-- x-readme:warnings:start -->
 
 **!!! WARNING !!!**
