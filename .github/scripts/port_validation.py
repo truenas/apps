@@ -13,6 +13,14 @@ from collections import defaultdict
 
 from common import APPS_ROOT_DIR, QUESTIONS_FILE, read_yaml
 
+# Default ports that only the listed apps may share, ports clients expect at their standard number
+SHARED_PORTS = {
+    53: ("community/adguard-home", "stable/pihole"),  # DNS
+    21116: ("community/neodesk", "community/nuvirahub", "community/rust-desk"),  # RustDesk ID server
+    21117: ("community/neodesk", "community/rust-desk-relay"),  # RustDesk relay
+    22000: ("enterprise/syncthing",),  # Syncthing, TCP and QUIC on the same port
+}
+
 
 def extract_ports_from_items(items):
     ports = []
@@ -72,7 +80,7 @@ def extract_ports(quests):
 
 def get_current_port_map():
     port_map = defaultdict(list)
-    ignore_ports = (53, 21116, 22000)
+    port_apps = defaultdict(set)
     dupe_found = False
     port_docs = []
     for path in sorted(APPS_ROOT_DIR.glob(f"*/*/{QUESTIONS_FILE}")):
@@ -80,8 +88,10 @@ def get_current_port_map():
         for item in extract_ports(read_yaml(path)["questions"]):
             app_port, port_name = item["port"], item["name"]
             port_map[app_port].append(f"{app_info} ({port_name})")
+            port_apps[app_port].add(app_info)
             port_docs.append((app_info, port_name, app_port))
-            if len(port_map[app_port]) > 1 and app_port not in ignore_ports:
+            shared = port_apps[app_port] <= set(SHARED_PORTS.get(app_port, ()))
+            if len(port_map[app_port]) > 1 and not shared:
                 dupe_found = True
                 dup_apps = ", ".join(port_map[app_port])
                 print(f"Duplicate port [{app_port}] in apps: {dup_apps}")

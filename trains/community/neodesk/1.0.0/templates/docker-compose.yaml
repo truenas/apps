@@ -1,0 +1,70 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+
+{% set c1 = tpl.add_container(values.consts.neodesk_container_name, "image") %}
+{% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
+{% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
+
+{% do c1.set_user(0, 0) %}
+{% do c1.add_caps(["SETUID", "SETGID", "CHOWN", "FOWNER", "KILL"]) %}
+{% do c1.healthcheck.set_test("curl", {"port": values.network.client_api_port.port_number, "path": "/api/health"}) %}
+
+{% set api_url = "http://127.0.0.1:%d/api"|format(values.network.client_api_port.port_number) %}
+
+{% do c1.environment.add_env("HBBS_API_URL", api_url) %}
+{% do c1.environment.add_env("NEODESK_API_URL", api_url) %}
+{% do c1.environment.add_env("CONSOLE_PORT", values.network.web_port.port_number) %}
+{% do c1.environment.add_env("SIGNAL_PORT", values.network.signal_port.port_number) %}
+{% do c1.environment.add_env("RELAY_PORT", values.network.relay_port.port_number) %}
+{% do c1.environment.add_env("GO_API_PORT", values.network.client_api_port.port_number) %}
+{% do c1.environment.add_env("CDAP_PORT", values.network.cdap_port.port_number) %}
+{% do c1.environment.add_env("NODE_CONTROL_PORT", values.network.node_control_port.port_number) %}
+{% do c1.environment.add_env("DATA_DIR", values.consts.console_path) %}
+{% do c1.environment.add_env("RUSTDESK_PATH", values.consts.data_path) %}
+{% do c1.environment.add_env("KEYS_PATH", values.consts.data_path) %}
+{% do c1.environment.add_env("DB_PATH", "%s/db_v2.sqlite3"|format(values.consts.data_path)) %}
+{% do c1.environment.add_env("PUB_KEY_PATH", "%s/id_ed25519.pub"|format(values.consts.data_path)) %}
+{% do c1.environment.add_env("API_KEY_PATH", "%s/.api_key"|format(values.consts.data_path)) %}
+{% do c1.environment.add_env("AUTH_DB_PATH", "%s/auth.db"|format(values.consts.console_path)) %}
+{% do c1.environment.add_env("AGENT_ARTIFACT_DIR", "%s/agent-builds"|format(values.consts.console_path)) %}
+{% do c1.environment.add_env("RELAY_SERVERS", values.neodesk.relay_servers | join(",")) %}
+{% if values.neodesk.admin_password %}
+  {% do c1.environment.add_env("ADMIN_PASSWORD", values.neodesk.admin_password) %}
+{% endif %}
+{% do c1.environment.add_user_envs(values.neodesk.additional_envs) %}
+
+{% do c1.add_port(values.network.web_port) %}
+{% do c1.add_port(values.network.client_api_port) %}
+{% do c1.add_port(values.network.cdap_port) %}
+{% do c1.add_port(values.network.node_control_port) %}
+
+{% do c1.add_port(values.network.relay_port) %}
+{% do c1.add_port(values.network.signal_port) %}
+{% do c1.add_port(values.network.signal_port, {"protocol": "udp"}) %}
+
+{# Clients find these at fixed offsets from the signal and relay ports #}
+{% do c1.add_port(dict(values.network.relay_port, **{"port_number": values.network.relay_port.port_number + 2})) %}
+{% do c1.add_port(dict(values.network.signal_port, **{"port_number": values.network.signal_port.port_number - 2})) %}
+{% do c1.add_port(dict(values.network.signal_port, **{"port_number": values.network.signal_port.port_number - 1})) %}
+{% do c1.add_port(dict(values.network.signal_port, **{"port_number": values.network.signal_port.port_number + 2})) %}
+
+{% do c1.add_storage(values.consts.data_path, values.storage.data) %}
+{% do perm_container.add_or_skip_action("data", values.storage.data, perms_config) %}
+
+{% do c1.add_storage(values.consts.console_path, values.storage.console) %}
+{% do perm_container.add_or_skip_action("console", values.storage.console, perms_config) %}
+
+{% for store in values.storage.additional_storage %}
+  {% do c1.add_storage(store.mount_path, store) %}
+  {% do perm_container.add_or_skip_action(store.mount_path, store, perms_config) %}
+{% endfor %}
+
+{% if perm_container.has_actions() %}
+  {% do perm_container.activate() %}
+  {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+{% endif %}
+
+{% do tpl.portals.add(values.network.web_port) %}
+
+{% do tpl.notes.declare_risk("host_network") %}
+
+{{ tpl.render() | tojson }}
