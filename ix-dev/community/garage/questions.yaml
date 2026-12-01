@@ -30,7 +30,9 @@ questions:
       attrs:
         - variable: admin_token
           label: Admin Token
-          description: The token used to authenticate as an admin user.
+          description: |
+            The token used to authenticate as an admin user.</br>
+            It is also used to log in to the Garage Web Admin served on the Admin Port.
           schema:
             type: string
             default: ""
@@ -55,24 +57,6 @@ questions:
               RPC Secret must be a hexadecimal string.</br>
               Allowed characters are [a-f] and [0-9].
             private: true
-        - variable: enable_web_ui_auth
-          label: Password protect Garage WebUI
-          schema:
-            type: boolean
-            default: false
-        - variable: web_ui_username
-          label: WebUI username
-          schema:
-            type: string
-            show_if: [["enable_web_ui_auth", "=", true]]
-            required: true
-        - variable: web_ui_password
-          label: WebUI password
-          schema:
-            type: string
-            show_if: [["enable_web_ui_auth", "=", true]]
-            private: true
-            required: true
         - variable: replication_factor
           label: Replication Factor
           description: |
@@ -183,56 +167,6 @@ questions:
     schema:
       type: dict
       attrs:
-        - variable: web_port
-          label: WebUI Port
-          description: |
-            This port is used to access a third part Garage WebUI.</br>
-            Set it to "None" to stop the WebUI from being started.
-          schema:
-            type: dict
-            attrs:
-              - variable: bind_mode
-                label: Port Bind Mode
-                description: |
-                  The port bind mode.</br>
-                  - Publish: The port will be published on the host for external access.</br>
-                  - Expose: The port will be exposed for inter-container communication.</br>
-                  - None: The port will not be exposed or published.</br>
-                  Note: If the Dockerfile defines an EXPOSE directive,
-                  the port will still be exposed for inter-container communication regardless of this setting.
-                schema:
-                  type: string
-                  default: "published"
-                  enum:
-                    - value: "published"
-                      description: Publish port on the host for external access
-                    - value: "exposed"
-                      description: Expose port for inter-container communication
-                    - value: ""
-                      description: None
-              - variable: port_number
-                label: Port Number
-                schema:
-                  type: int
-                  default: 30186
-                  min: 1
-                  max: 65535
-                  required: true
-              - variable: host_ips
-                label: Host IPs
-                description: IPs on the host to bind this port
-                schema:
-                  type: list
-                  show_if: [["bind_mode", "=", "published"]]
-                  default: []
-                  items:
-                    - variable: host_ip
-                      label: Host IP
-                      schema:
-                        type: string
-                        required: true
-                        $ref:
-                          - definitions/node_bind_ip
         - variable: rpc_port
           label: RPC Port
           schema:
@@ -378,6 +312,7 @@ questions:
                           - definitions/node_bind_ip
         - variable: admin_port
           label: Admin Port
+          description: This port serves the Admin API and the Garage Web Admin.
           schema:
             type: dict
             attrs:
@@ -428,6 +363,7 @@ questions:
           description: The docker networks to join
           schema:
             type: list
+            show_if: [["host_network", "=", false]]
             default: []
             items:
               - variable: network
@@ -463,8 +399,6 @@ questions:
                                     enum:
                                       - value: garage
                                         description: garage
-                                      - value: web
-                                        description: web
                                 - variable: config
                                   label: Container Network Configuration
                                   schema:
@@ -513,6 +447,13 @@ questions:
                                         schema:
                                           type: int
                                           "null": true
+        - variable: host_network
+          label: Host Network
+          description: |
+            Bind to the host network. It's recommended to keep this disabled.
+          schema:
+            type: boolean
+            default: false
   - variable: storage
     label: ""
     group: Storage Configuration
@@ -1014,8 +955,6 @@ questions:
                         enum:
                           - value: garage
                             description: garage
-                          - value: web
-                            description: web
   - variable: resources
     label: ""
     group: Resources Configuration
