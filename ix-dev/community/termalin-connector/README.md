@@ -1,9 +1,10 @@
 # Termalin Connector
 
-[Termalin Connector](https://termal.in/connector-docker/) is the outbound-only agent for Termalin, an SSH client.
-It dials out to Termalin and reaches the SSH servers, internal sites and desktops on this network, with no inbound port open.
+[Termalin Connector](https://termal.in/connector-docker/) links your network to [Termalin](https://termal.in), an SSH client,
+over an outbound tunnel. It gives Termalin access to SSH servers, internal websites and remote desktops on your network
+without opening any inbound ports.
 
-It needs a Termalin account on Pro or the 14-day trial.
+Requires a Termalin Pro account.
 
 <!-- x-readme:warnings:start -->
 
