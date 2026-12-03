@@ -1,6 +1,5 @@
-import pytest
-
 from base.error import RenderError
+import pytest
 
 
 def test_invalid_restart_policy(c1):

@@ -1,5 +1,4 @@
-from typing import TYPE_CHECKING, TypedDict, NotRequired
-
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 if TYPE_CHECKING:
     from .render import Render

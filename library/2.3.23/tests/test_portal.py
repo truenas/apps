@@ -1,6 +1,5 @@
-import pytest
-
 from base.error import RenderError
+import pytest
 
 
 def test_no_portals(render, c1):

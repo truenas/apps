@@ -1,11 +1,12 @@
-import re
-import copy
-import yaml
-import bcrypt
-import secrets
-import urllib.parse
 from base64 import b64encode
+import copy
+import re
+import secrets
 from typing import TYPE_CHECKING
+import urllib.parse
+
+import bcrypt
+import yaml
 
 if TYPE_CHECKING:
     from .render import Render
@@ -38,7 +39,7 @@ class Functions:
         return secrets.token_urlsafe(length)[:length]
 
     def _basic_auth(self, username, password):
-        return b64encode(f"{username}:{password}".encode("utf-8")).decode("utf-8")
+        return b64encode(f"{username}:{password}".encode()).decode("utf-8")
 
     def _basic_auth_header(self, username, password):
         return f"Basic {self._basic_auth(username, password)}"

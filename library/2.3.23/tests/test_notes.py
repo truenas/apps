@@ -1,7 +1,5 @@
-import pytest
-
-
 from base.render import Render
+import pytest
 
 
 @pytest.fixture
@@ -233,18 +231,21 @@ def test_notes_risks_do_not_require_action(render, c1, monkeypatch):
         "privileged",
         "truenas_api_access",
     ]
-    assert enabled_risks_section(
-        [
-            "Disabled Security Profiles",
-            "Docker Socket Access",
-            "Extended System Capabilities",
-            "Host IPC Namespace",
-            "Host Networking",
-            "Host Process Namespace",
-            "Privileged Mode",
-            "TrueNAS API Key",
-        ]
-    ) in output["x-notes"]
+    assert (
+        enabled_risks_section(
+            [
+                "Disabled Security Profiles",
+                "Docker Socket Access",
+                "Extended System Capabilities",
+                "Host IPC Namespace",
+                "Host Networking",
+                "Host Process Namespace",
+                "Privileged Mode",
+                "TrueNAS API Key",
+            ]
+        )
+        in output["x-notes"]
+    )
     assert "may be enabled by this application:\n\n- mDNS Announcements\n" in output["x-notes"]
     assert output["x-action-required"] is False
     # Risks don't mark the title, only warnings and deprecations do

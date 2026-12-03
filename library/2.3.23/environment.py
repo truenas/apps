@@ -1,4 +1,5 @@
-from typing import Any, TYPE_CHECKING
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .render import Render
@@ -76,7 +77,7 @@ class Environment:
             )
         self._app_dev_variables[name] = value
 
-    def add_user_envs(self, user_env: list[dict]):
+    def add_user_envs(self, user_env: Sequence[Mapping[str, Any]]):
         for item in user_env:
             if not item.get("name"):
                 raise RenderError(f"Environment variable name cannot be empty. [{item}]")

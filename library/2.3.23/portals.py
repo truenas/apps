@@ -1,12 +1,12 @@
-from typing import TYPE_CHECKING
-
+from collections.abc import Mapping
 import copy
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .render import Render
 
 from .error import RenderError
-from .validations import valid_http_scheme_or_raise, valid_http_path_or_raise, valid_port_or_raise
+from .validations import valid_http_path_or_raise, valid_http_scheme_or_raise, valid_port_or_raise
 
 
 class Portals:
@@ -14,24 +14,24 @@ class Portals:
         self._render_instance = render_instance
         self._portals: set[Portal] = set()
 
-    def add(self, port: dict, config: dict | None = None):
-        config = copy.deepcopy((config or {}))
-        port = copy.deepcopy((port or {}))
+    def add(self, port: Mapping[str, Any], config: Mapping[str, Any] | None = None):
+        portal_config: dict[str, Any] = copy.deepcopy(dict(config or {}))
         # If its not published, portal does not make sense
         if port.get("bind_mode", "") != "published":
             return
 
-        name = config.get("name", "Web UI")
+        name = portal_config.get("name", "Web UI")
 
         if name in [p._name for p in self._portals]:
             raise RenderError(f"Portal [{name}] already added")
 
-        host = config.get("host", None)
+        host = portal_config.get("host", None)
         host_ips = port.get("host_ips", [])
         if not isinstance(host_ips, list):
             raise RenderError("Expected [host_ips] to be a list of strings")
 
-        # Remove wildcard IPs
+        # Remove wildcard IPs, from a copy as the port config is the user's values
+        host_ips = list(host_ips)
         if "::" in host_ips:
             host_ips.remove("::")
         if "0.0.0.0" in host_ips:
@@ -41,11 +41,11 @@ class Portals:
         if not host and len(host_ips) >= 1:
             host = host_ips[0]
 
-        config["host"] = host
-        if not config.get("port"):
-            config["port"] = port.get("port_number", 0)
+        portal_config["host"] = host
+        if not portal_config.get("port"):
+            portal_config["port"] = port.get("port_number", 0)
 
-        self._portals.add(Portal(name, config))
+        self._portals.add(Portal(name, portal_config))
 
     def render(self):
         return [p.render() for _, p in sorted([(p._name, p) for p in self._portals])]

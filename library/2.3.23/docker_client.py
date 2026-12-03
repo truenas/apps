@@ -1,5 +1,6 @@
-import docker
 from typing import TYPE_CHECKING
+
+import docker
 
 if TYPE_CHECKING:
     from .render import Render

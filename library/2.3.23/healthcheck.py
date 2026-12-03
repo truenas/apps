@@ -1,5 +1,6 @@
+from collections.abc import Mapping
 import json
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .render import Render
@@ -40,7 +41,7 @@ class Healthcheck:
             raise RenderError("Cannot set custom test when healthcheck is disabled")
         self._test = test
 
-    def set_test(self, variant: str, config: dict | None = None):
+    def set_test(self, variant: str, config: Mapping[str, Any] | None = None):
         config = config or {}
         self.set_custom_test(test_mapping(variant, config))
 
@@ -82,7 +83,7 @@ class Healthcheck:
         }
 
 
-def test_mapping(variant: str, config: dict | None = None) -> list[str]:
+def test_mapping(variant: str, config: Mapping[str, Any] | None = None) -> list[str]:
     config = config or {}
     tests = {
         "curl": curl_test,
@@ -106,7 +107,7 @@ def test_mapping(variant: str, config: dict | None = None) -> list[str]:
     return tests[variant](config)
 
 
-def get_key(config: dict, key: str, default: Any, required: bool):
+def get_key(config: Mapping[str, Any], key: str, default: Any, required: bool):
     if key not in config:
         if not required:
             return default
@@ -114,7 +115,7 @@ def get_key(config: dict, key: str, default: Any, required: bool):
     return config[key]
 
 
-def curl_test(config: dict) -> list[str]:
+def curl_test(config: Mapping[str, Any]) -> list[str]:
     config = config or {}
     port = get_key(config, "port", None, True)
     path = valid_http_path_or_raise(get_key(config, "path", "/", False))
@@ -141,7 +142,7 @@ def curl_test(config: dict) -> list[str]:
     return cmd
 
 
-def wget_test(config: dict) -> list[str]:
+def wget_test(config: Mapping[str, Any]) -> list[str]:
     config = config or {}
     port = get_key(config, "port", None, True)
     path = valid_http_path_or_raise(get_key(config, "path", "/", False))
@@ -183,7 +184,7 @@ def wget_test(config: dict) -> list[str]:
     return cmd
 
 
-def http_test(config: dict) -> list[str]:
+def http_test(config: Mapping[str, Any]) -> list[str]:
     config = config or {}
     port = get_key(config, "port", None, True)
     path = valid_http_path_or_raise(get_key(config, "path", "/", False))
@@ -193,7 +194,7 @@ def http_test(config: dict) -> list[str]:
     return ["CMD-SHELL", f"/bin/bash -c '{hc}'"]
 
 
-def netcat_test(config: dict) -> list[str]:
+def netcat_test(config: Mapping[str, Any]) -> list[str]:
     config = config or {}
     port = get_key(config, "port", None, True)
     host = get_key(config, "host", "127.0.0.1", False)
@@ -208,7 +209,7 @@ def netcat_test(config: dict) -> list[str]:
     return cmd
 
 
-def tcp_test(config: dict) -> list[str]:
+def tcp_test(config: Mapping[str, Any]) -> list[str]:
     config = config or {}
     port = get_key(config, "port", None, True)
     host = get_key(config, "host", "127.0.0.1", False)
@@ -216,7 +217,7 @@ def tcp_test(config: dict) -> list[str]:
     return ["CMD", "timeout", "1", "bash", "-c", f"cat < /dev/null > /dev/tcp/{host}/{port}"]
 
 
-def redis_test(config: dict) -> list[str]:
+def redis_test(config: Mapping[str, Any]) -> list[str]:
     config = config or {}
     port = get_key(config, "port", 6379, False)
     host = get_key(config, "host", "127.0.0.1", False)
@@ -225,7 +226,7 @@ def redis_test(config: dict) -> list[str]:
     return ["CMD", "redis-cli", "-h", host, "-p", str(port), "ping"]
 
 
-def postgres_test(config: dict) -> list[str]:
+def postgres_test(config: Mapping[str, Any]) -> list[str]:
     config = config or {}
     port = get_key(config, "port", 5432, False)
     host = get_key(config, "host", "127.0.0.1", False)
@@ -236,7 +237,7 @@ def postgres_test(config: dict) -> list[str]:
     return ["CMD", binary, "-h", host, "-p", str(port), "-U", user, "-d", db]
 
 
-def mariadb_test(config: dict) -> list[str]:
+def mariadb_test(config: Mapping[str, Any]) -> list[str]:
     config = config or {}
     port = get_key(config, "port", 3306, False)
     host = get_key(config, "host", "127.0.0.1", False)
@@ -253,7 +254,7 @@ def mariadb_test(config: dict) -> list[str]:
     ]
 
 
-def mongodb_test(config: dict) -> list[str]:
+def mongodb_test(config: Mapping[str, Any]) -> list[str]:
     config = config or {}
     port = get_key(config, "port", 27017, False)
     host = get_key(config, "host", "127.0.0.1", False)
@@ -273,7 +274,7 @@ def mongodb_test(config: dict) -> list[str]:
     ]
 
 
-def pidof_test(config: dict) -> list[str]:
+def pidof_test(config: Mapping[str, Any]) -> list[str]:
     config = config or {}
     process = get_key(config, "process", None, True)
 
@@ -281,7 +282,7 @@ def pidof_test(config: dict) -> list[str]:
     return ["CMD", "pidof", "-s", process]
 
 
-def pgrep_test(config: dict) -> list[str]:
+def pgrep_test(config: Mapping[str, Any]) -> list[str]:
     config = config or {}
     process = get_key(config, "process", None, True)
 
@@ -289,7 +290,7 @@ def pgrep_test(config: dict) -> list[str]:
     return ["CMD", "pgrep", "-f", process]
 
 
-def node_test(config: dict) -> list[str]:
+def node_test(config: Mapping[str, Any]) -> list[str]:
     config = config or {}
     binary = get_key(config, "binary", "node", False)
     host = get_key(config, "host", "127.0.0.1", False)
@@ -310,15 +311,14 @@ def node_test(config: dict) -> list[str]:
     return ["CMD", binary, "-e", script]
 
 
-def node_tcp_test(config: dict) -> list[str]:
+def node_tcp_test(config: Mapping[str, Any]) -> list[str]:
     config = config or {}
     binary = get_key(config, "binary", "node", False)
     host = get_key(config, "host", "127.0.0.1", False)
     port = get_key(config, "port", None, True)
 
     script = (
-        f"require('net').connect({port}, {json.dumps(host)}, () => process.exit(0))"
-        ".on('error', () => process.exit(1));"
+        f"require('net').connect({port}, {json.dumps(host)}, () => process.exit(0)).on('error', () => process.exit(1));"
     )
 
     return ["CMD", binary, "-e", script]

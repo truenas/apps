@@ -1,7 +1,6 @@
-import pytest
-
 from base.error import RenderError
 from base.render import Render
+import pytest
 
 
 def test_add_disallowed_label(c1):

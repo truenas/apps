@@ -1,8 +1,6 @@
-import pytest
-
-
 from base.error import RenderError
 from base.render import Render
+import pytest
 
 
 @pytest.mark.parametrize(

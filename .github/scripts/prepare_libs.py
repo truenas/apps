@@ -13,19 +13,17 @@ importing file's directory, so `from ix_lib.base/values import ...` (under TYPE_
 version and values the app uses, with no type checker config. Both are gitignored and never copied or published.
 """
 
-import os
-
 # /// script
 # requires-python = ">=3.11"
 # dependencies = [
 #     "pyyaml",
 # ]
 # ///
-
 import argparse
+import os
+from pathlib import Path
 import shutil
 import sys
-from pathlib import Path
 
 from common import APP_LIBRARY_SOURCE_DIR, APP_METADATA_FILE, APPS_ROOT_DIR, LIBRARY_DIR, read_yaml
 from values_types import generate_values_types

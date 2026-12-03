@@ -1210,6 +1210,7 @@ import yaml
 import sys
 import os
 
+
 def migrate(values):
     """
     Transform old configuration to new configuration.
@@ -1237,6 +1238,7 @@ def migrate(values):
         }
 
     return values
+
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:

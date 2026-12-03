@@ -1,8 +1,6 @@
-import pytest
-
-
 from base.error import RenderError
 from base.render import Render
+import pytest
 
 
 def test_auto_add_vars(mock_values):

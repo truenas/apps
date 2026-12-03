@@ -1,8 +1,8 @@
-import pytest
+from pathlib import Path
 from unittest.mock import patch
 
-from pathlib import Path
-from base.validations import is_allowed_path, valid_fs_path_or_raise, RESTRICTED, RESTRICTED_IN
+from base.validations import RESTRICTED, RESTRICTED_IN, is_allowed_path, valid_fs_path_or_raise
+import pytest
 
 
 def mock_resolve(self):

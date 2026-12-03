@@ -1,9 +1,8 @@
-import pytest
 from pathlib import Path
-
 
 from base.error import RenderError
 from base.render import Render
+import pytest
 
 
 def test_add_device(render, c1):

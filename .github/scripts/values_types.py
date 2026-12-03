@@ -11,8 +11,8 @@ read-only views: Mapping/Sequence instead of dict/list, and ReadOnly fields in i
 """
 
 import json
-import sys
 from pathlib import Path
+import sys
 from typing import Any
 
 import yaml
@@ -58,7 +58,9 @@ class Generator:
     def typed_dict(self, name: str, fields: dict[str, str]) -> str:
         body = "".join(f"        {literal(key)}: {value},\n" for key, value in fields.items())
         # closed: the keys are exactly the questions, so a lib TypedDict with extra ReadOnly NotRequired keys accepts it
-        self.definitions.append(f"{name} = TypedDict(\n    {literal(name)},\n    {{\n{body}    }},\n    closed=True,\n)\n")
+        self.definitions.append(
+            f"{name} = TypedDict(\n    {literal(name)},\n    {{\n{body}    }},\n    closed=True,\n)\n"
+        )
         return name
 
     def attr_fields(self, attrs: list[dict[str, Any]], path: list[str]) -> dict[str, str]:
@@ -67,7 +69,9 @@ class Generator:
             schema = attr.get("schema", {})
             type_ = self.schema_type(schema, path + [attr["variable"]])
             # Middleware always builds a dict with attrs from its children's defaults
-            declared = schema.get("required") or "default" in schema or (schema.get("type") == "dict" and schema.get("attrs"))
+            declared = (
+                schema.get("required") or "default" in schema or (schema.get("type") == "dict" and schema.get("attrs"))
+            )
             always_present = declared and "show_if" not in schema
             fields[attr["variable"]] = type_ if always_present else f"NotRequired[{type_}]"
         return fields
