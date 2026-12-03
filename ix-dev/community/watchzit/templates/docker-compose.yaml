@@ -17,11 +17,21 @@
 
 {% do c1.add_network(watchzit_net) %}
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
+{# The network path check (a traceroute) needs raw ICMP sockets; ping works without them. #}
 {% do c1.add_caps(["NET_RAW"]) %}
-{% do c1.set_command([
+{% set command = [
   "-mgmt-listen", ":%d" | format(values.network.web_port.port_number),
   "-agent-listen", ":%d" | format(values.network.agent_port.port_number),
-]) %}
+] %}
+{# A receiver runs exactly when its port is published or exposed: the start option sets it, not the console. #}
+{% for port_name, flag in [("syslog_port", "-syslog-listen"), ("trap_port", "-trap-listen"), ("netflow_port", "-netflow-listen"), ("sflow_port", "-sflow-listen")] %}
+  {% set p = values.network[port_name] %}
+  {% if p.bind_mode %}
+    {% do command.extend([flag, ":%d" | format(p.port_number)]) %}
+    {% do c1.add_port(p, {"protocol": "udp"}) %}
+  {% endif %}
+{% endfor %}
+{% do c1.set_command(command) %}
 {% do c1.healthcheck.set_custom_test(["CMD", "/usr/bin/watchzit-server", "-healthcheck"]) %}
 {% do c1.depends.add_dependency(values.consts.postgres_container_name, "service_healthy") %}
 
@@ -30,10 +40,6 @@
 
 {% do c1.add_port(values.network.web_port) %}
 {% do c1.add_port(values.network.agent_port) %}
-{% do c1.add_port(values.network.syslog_port, {"container_port": values.consts.syslog_port, "protocol": "udp"}) %}
-{% do c1.add_port(values.network.trap_port, {"container_port": values.consts.trap_port, "protocol": "udp"}) %}
-{% do c1.add_port(values.network.netflow_port, {"container_port": values.consts.netflow_port, "protocol": "udp"}) %}
-{% do c1.add_port(values.network.sflow_port, {"container_port": values.consts.sflow_port, "protocol": "udp"}) %}
 
 {% do c1.add_storage("/var/lib/watchzit", values.storage.data) %}
 {% do perms.add_or_skip_action("data", values.storage.data, perms_config) %}
