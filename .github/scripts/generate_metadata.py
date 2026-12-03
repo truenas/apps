@@ -301,20 +301,12 @@ class Analysis:
     capabilities: dict[str, set[str]]
     # service -> (uid, gid) of each test value
     users: dict[str, list[tuple[int, int]]]
-    # README warnings of every test value, libraries older than 2.3.21
-    readme_warnings: set[str]
-    # Follows the README warnings, the same in every test value
-    readme_warnings_footer: str
-    # Risk key -> label of every test value, libraries since 2.3.21
+    # Risk key -> label of every test value
     readme_risks: dict[str, str]
     # The texts around the list of risks, the same in every test value
     readme_risks_text: dict[str, str]
-    # Libraries older than 2.3.21 don't render x-readme risks
-    renders_risks: bool
     # Host paths the containers mount, of every test value
     host_mounts: set[str]
-    # Libraries older than 2.3.19 don't render x-host-mounts
-    renders_host_mounts: bool
 
 
 # Discovery
@@ -415,29 +407,18 @@ def analyze(app: App) -> Analysis:
         service_names=set(),
         capabilities=defaultdict(set),
         users=defaultdict(list),
-        readme_warnings=set(),
-        readme_warnings_footer="",
         readme_risks={},
         readme_risks_text={},
-        renders_risks=False,
         host_mounts=set(),
-        renders_host_mounts=False,
     )
 
     for values_file in app.test_values:
         logger.debug(f"Processing {app.name} with {values_file}")
         compose = render(app, values_file)
-        # Libraries older than 2.3.18 don't render x-readme
-        readme = compose.get("x-readme") or {}
-        analysis.readme_warnings.update(readme.get("warnings") or [])
-        analysis.readme_warnings_footer = readme.get("warnings_footer") or analysis.readme_warnings_footer
-        if risks := readme.get("risks"):
-            analysis.renders_risks = True
-            analysis.readme_risks.update({item["key"]: item["label"] for item in risks["items"]})
-            analysis.readme_risks_text = {k: v for k, v in risks.items() if k != "items"}
-        if "x-host-mounts" in compose:
-            analysis.renders_host_mounts = True
-            analysis.host_mounts.update(compose["x-host-mounts"] or [])
+        risks = compose["x-readme"]["risks"]
+        analysis.readme_risks.update({item["key"]: item["label"] for item in risks["items"]})
+        analysis.readme_risks_text = {k: v for k, v in risks.items() if k != "items"}
+        analysis.host_mounts.update(compose["x-host-mounts"] or [])
 
         services = compose.get("services")
         if not services:
@@ -612,25 +593,16 @@ def sorted_risks(analysis: Analysis) -> list[dict[str, str]]:
 
 
 def build_readme_paragraphs(analysis: Analysis) -> list[str]:
-    """The paragraphs of the README warnings block, none for an app without warnings."""
-    if analysis.renders_risks:
-        if not analysis.readme_risks:
-            return []
-        text = analysis.readme_risks_text
-        # The UI shows no lists, one paragraph for each risk
-        items = [f"• {risk['label']}" for risk in sorted_risks(analysis)]
-        paragraphs = [f"**{text['header']}**", text["intro"], text["list_header"], *items]
-        # Left out while the library has none
-        if text.get("footer"):
-            paragraphs.append(text["footer"])
-        return paragraphs
-
-    if not analysis.readme_warnings:
+    """The paragraphs of the README warnings block, none for an app without risks."""
+    if not analysis.readme_risks:
         return []
-    # Sorted, a set's order changes between runs
-    paragraphs = [f"⚠️ **WARNING:** {w}" for w in sorted(analysis.readme_warnings)]
-    if analysis.readme_warnings_footer:
-        paragraphs.append(analysis.readme_warnings_footer)
+    text = analysis.readme_risks_text
+    # The UI shows no lists, one paragraph for each risk
+    items = [f"• {risk['label']}" for risk in sorted_risks(analysis)]
+    paragraphs = [f"**{text['header']}**", text["intro"], text["list_header"], *items]
+    # Left out while the library has none
+    if text.get("footer"):
+        paragraphs.append(text["footer"])
     return paragraphs
 
 
@@ -793,9 +765,6 @@ def validate_host_mounts(app: App, app_config: dict, analysis: Analysis) -> None
     A declared path covers the paths under it. Declaring more than the test values mount is fine,
     eg mounts behind options none of them enable.
     """
-    if not analysis.renders_host_mounts:
-        return
-
     declared = [m["host_path"].rstrip("/") for m in app_config.get("host_mounts") or []]
     missing = sorted(
         path for path in analysis.host_mounts if not any(path == d or path.startswith(f"{d}/") for d in declared)
@@ -867,15 +836,10 @@ def update_app(app: App, bump_version: bool, set_date_added: bool, already_bumpe
     app_config.update(app_version=app_version, capabilities=capabilities, run_as_context=run_as_context)
 
     # Readers outside the catalog, like apps.truenas.com, get the risks from the app's metadata
-    if analysis.renders_risks:
-        risks = sorted_risks(analysis)
-        if app_config.get("risks") != risks:
-            logger.info(f"Updated {app.name} risks: {len(risks)}")
-            app_config["risks"] = risks
-            changed = True
-    elif "risks" in app_config:
-        # Older libraries render no risks, the ones left from a newer library would be stale
-        del app_config["risks"]
+    risks = sorted_risks(analysis)
+    if app_config.get("risks") != risks:
+        logger.info(f"Updated {app.name} risks: {len(risks)}")
+        app_config["risks"] = risks
         changed = True
 
     # The dev validation checks the copied library against this hash, library/hashes.yaml is validated against library/
