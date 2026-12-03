@@ -1,0 +1,47 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+
+{% set c1 = tpl.add_container(values.consts.autogpt_container_name, "image") %}
+
+{# The image starts as root and runs PostgreSQL, RabbitMQ, Valkey, FalkorDB, nginx
+   and the app processes under their own users, which needs these capabilities.
+   SETPCAP lets it drop every capability from the web frontend's process. #}
+{% do c1.set_user(0, 0) %}
+{% do c1.add_caps(["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "SETGID", "SETPCAP", "SETUID"]) %}
+{# The bundled PostgreSQL and browser tooling need more than Docker's 64 MB default. #}
+{% do c1.set_shm_size_mb(2048) %}
+
+{# The image's own check covers every bundled service. The first start runs the
+   database migrations, which can take several minutes. #}
+{% do c1.healthcheck.set_custom_test(["CMD", "/usr/local/bin/autogpt-healthcheck"]) %}
+{% do c1.healthcheck.set_interval(30) %}
+{% do c1.healthcheck.set_timeout(45) %}
+{% do c1.healthcheck.set_retries(10) %}
+{% do c1.healthcheck.set_start_period(300) %}
+{% do c1.healthcheck.set_start_interval(10) %}
+
+{% do c1.environment.add_env("AUTOGPT_PUBLIC_URL", values.autogpt.public_url) %}
+{% do c1.environment.add_env("AUTH_SIGNUP_ALLOWLIST", values.autogpt.owner_email) %}
+{% do c1.environment.add_env("AUTH_ALLOW_NEW_ACCOUNTS", values.autogpt.allow_new_accounts) %}
+{% if values.autogpt.open_router_api_key %}
+  {% do c1.environment.add_env("OPEN_ROUTER_API_KEY", values.autogpt.open_router_api_key) %}
+{% endif %}
+{% if values.autogpt.openai_api_key %}
+  {% do c1.environment.add_env("OPENAI_API_KEY", values.autogpt.openai_api_key) %}
+{% endif %}
+{% do c1.environment.add_user_envs(values.autogpt.additional_envs) %}
+
+{% do c1.add_port(values.network.web_port, {"container_port": 3000}) %}
+
+{% do c1.add_storage("/data", values.storage.data) %}
+{% for store in values.storage.additional_storage %}
+  {% do c1.add_storage(store.mount_path, store) %}
+{% endfor %}
+
+{% do tpl.portals.add(values.network.web_port) %}
+
+{% do tpl.notes.add_info("Only the Owner Email can create an account, and the address is not verified, so sign up as soon as AutoGPT has started.") %}
+{% do tpl.notes.add_info("After you sign up, run `autogpt-admin promote <your email>` in the autogpt container's shell, then sign out and back in to get the administrator role. Then turn off Allow New Accounts to close signup.") %}
+{% do tpl.notes.add_info("For chat, add an OpenRouter API key (and an OpenAI key for memory), or another model provider from https://agpt.co/docs/platform/self-hosting/single-container") %}
+{% do tpl.notes.add_warning("AutoGPT is served over plain HTTP. Put it behind an HTTPS reverse proxy, and set the Public URL to its https:// address, before you use it from outside your network.") %}
+
+{{ tpl.render() | tojson }}
