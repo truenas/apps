@@ -1,0 +1,29 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+{% set c = tpl.add_container(values.consts.app_container_name, "image") %}
+{% do c.set_user(values.run_as.user, values.run_as.group) %}
+{% do c.set_read_only(true) %}
+{% do c.healthcheck.use_built_in() %}
+{% do c.add_port(values.network.web_port, {"container_port": 8788}) %}
+{% do c.add_storage("/tmp", {"type": "tmpfs", "tmpfs_config": {"size": 32, "mode": "0770", "uid": values.run_as.user, "gid": values.run_as.group, "exec": false}}) %}
+{% do c.environment.add_env("BOOKFETCH_YANDEX_ENABLED", "1" if values.bookfetch.yandex_enabled else "0") %}
+{% for key, env in [("oauth_client_id", "BOOKFETCH_OAUTH_CLIENT_ID"), ("oauth_client_secret", "BOOKFETCH_OAUTH_CLIENT_SECRET"), ("oauth_callback_url", "BOOKFETCH_OAUTH_CALLBACK_URL")] %}
+  {% do c.environment.add_env(env, values.bookfetch.get(key, "") if values.bookfetch.yandex_enabled else "") %}
+{% endfor %}
+{% do c.environment.add_env("BOOKFETCH_EXPORT_ENABLED", "1" if values.bookfetch.export_enabled else "0") %}
+{% do c.environment.add_env("BOOKFETCH_SECURE_COOKIE", "1" if values.bookfetch.secure_cookie else "0") %}
+{% set perms = tpl.deps.perms(values.consts.perms_container_name) %}
+{% set action = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check", "chmod": "0770", "recursive": false} %}
+{% for name, dest in [("data", "/data"), ("storage", "/storage"), ("export", "/bookorbit-drop")] %}
+  {% set store = values.storage[name] %}
+  {% do c.add_storage(dest, store) %}
+  {# Never auto-change permissions on user-selected host paths. #}
+  {% if store.type == "ix_volume" %}
+    {% do perms.add_or_skip_action(name, store, action) %}
+  {% endif %}
+{% endfor %}
+{% if perms.has_actions() %}
+  {% do perms.activate() %}
+  {% do c.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+{% endif %}
+{% do tpl.portals.add(values.network.web_port) %}
+{{ tpl.render() | tojson }}
