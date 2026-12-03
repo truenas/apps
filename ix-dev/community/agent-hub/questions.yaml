@@ -90,6 +90,57 @@ questions:
                             description: Activity (titles, branches, plans, one-line tool summaries)
                           - value: metadata
                             description: Metadata (status, model, tokens, cost, tool names)
+                    - variable: messages
+                      label: Allow Messages to This Machine
+                      description: |
+                        Let this hub's dashboard message the sessions on this machine.</br>
+                        Only has an effect when "Enable Messaging" is on and the machine itself runs with --accept-messages.
+                      schema:
+                        type: boolean
+                        default: false
+        - variable: messaging
+          label: Messaging
+          schema:
+            type: dict
+            attrs:
+              - variable: enabled
+                label: Enable Messaging
+                description: |
+                  Let browsers send messages and images from this dashboard to sessions on the machines that accept them.</br>
+                  Whoever controls this hub can then instruct the AI agents on those machines.</br>
+                  The machines must report to the ingest port over HTTPS.
+                schema:
+                  type: boolean
+                  default: false
+              - variable: origins
+                label: Dashboard Addresses
+                description: |
+                  The https:// addresses you open the dashboard at. Messages can only be sent from these.
+                schema:
+                  type: list
+                  show_if: [["enabled", "=", true]]
+                  default: []
+                  items:
+                    - variable: origin
+                      label: Address
+                      description: |
+                        Exactly as in the browser's address bar, with the port if it has one.</br>
+                        Example: https://hub.example.com or https://192.168.1.10:30571
+                      schema:
+                        type: string
+                        required: true
+                        valid_chars: "^https://[^/?#@, ]+$"
+                        valid_chars_error: Must be an https:// address without a path, like https://hub.example.com
+              - variable: password
+                label: Send Password
+                description: |
+                  Asked for in the browser before the first message. Must differ from the viewer password.
+                schema:
+                  type: string
+                  show_if: [["enabled", "=", true]]
+                  min_length: 12
+                  private: true
+                  required: true
         - variable: additional_envs
           label: Additional Environment Variables
           schema:
@@ -333,6 +384,15 @@ questions:
             "null": true
             $ref:
               - "definitions/certificate"
+        - variable: dashboard_https
+          label: HTTPS for the WebUI
+          description: |
+            Serve the WebUI over HTTPS too, with the same certificate.</br>
+            Leave it off if a reverse proxy already does that.
+          schema:
+            type: boolean
+            show_if: [["certificate_id", "!=", null]]
+            default: false
         - variable: host_network
           label: Host Network
           description: |
