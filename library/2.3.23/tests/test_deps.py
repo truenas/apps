@@ -1,8 +1,8 @@
 import json
-import pytest
 
 from base.error import RenderError
 from base.render import Render
+import pytest
 
 
 @pytest.fixture
@@ -161,36 +161,18 @@ def test_add_postgres(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        p.container.depends.add_dependency(
-            "perms_container", "service_completed_successfully"
-        )
+        p.container.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
     assert (
-        p.get_url("postgres")
-        == "postgres://test_user:test_%40password@pg_container:5000/test_database?sslmode=disable"
+        p.get_url("postgres") == "postgres://test_user:test_%40password@pg_container:5000/test_database?sslmode=disable"
     )
     assert "devices" not in output["services"]["pg_container"]
-    assert (
-        "reservations"
-        not in output["services"]["pg_container"]["deploy"]["resources"]
-    )
+    assert "reservations" not in output["services"]["pg_container"]["deploy"]["resources"]
     assert output["services"]["pg_container"]["stop_grace_period"] == "60s"
-    assert (
-        output["services"]["pg_container"]["image"] == "postgres:16.6-bookworm"
-    )
+    assert output["services"]["pg_container"]["image"] == "postgres:16.6-bookworm"
     assert output["services"]["pg_container"]["user"] == "999:999"
-    assert (
-        output["services"]["pg_container"]["deploy"]["resources"]["limits"][
-            "cpus"
-        ]
-        == "2.0"
-    )
-    assert (
-        output["services"]["pg_container"]["deploy"]["resources"]["limits"][
-            "memory"
-        ]
-        == "4096M"
-    )
+    assert output["services"]["pg_container"]["deploy"]["resources"]["limits"]["cpus"] == "2.0"
+    assert output["services"]["pg_container"]["deploy"]["resources"]["limits"]["memory"] == "4096M"
     assert output["services"]["pg_container"]["healthcheck"] == {
         "test": [
             "CMD",
@@ -499,36 +481,19 @@ def test_add_redis(mock_values):
     c1.environment.add_env("REDIS_URL", r.get_url("redis"))
     if perms_container.has_actions():
         perms_container.activate()
-        r.container.depends.add_dependency(
-            "perms_container", "service_completed_successfully"
-        )
+        r.container.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
     assert "devices" not in output["services"]["redis_container"]
-    assert (
-        "reservations"
-        not in output["services"]["redis_container"]["deploy"]["resources"]
-    )
+    assert "reservations" not in output["services"]["redis_container"]["deploy"]["resources"]
     assert (
         output["services"]["test_container"]["environment"]["REDIS_URL"]
         == "redis://default:test%26password%40@redis_container:6379"
     )
     assert output["services"]["redis_container"]["stop_grace_period"] == "60s"
-    assert (
-        output["services"]["redis_container"]["image"] == "valkey/valkey:latest"
-    )
+    assert output["services"]["redis_container"]["image"] == "valkey/valkey:latest"
     assert output["services"]["redis_container"]["user"] == "568:568"
-    assert (
-        output["services"]["redis_container"]["deploy"]["resources"]["limits"][
-            "cpus"
-        ]
-        == "2.0"
-    )
-    assert (
-        output["services"]["redis_container"]["deploy"]["resources"]["limits"][
-            "memory"
-        ]
-        == "4096M"
-    )
+    assert output["services"]["redis_container"]["deploy"]["resources"]["limits"]["cpus"] == "2.0"
+    assert output["services"]["redis_container"]["deploy"]["resources"]["limits"]["memory"] == "4096M"
     assert output["services"]["redis_container"]["healthcheck"] == {
         "test": [
             "CMD",
@@ -600,10 +565,7 @@ def test_add_redis_ghcr_valkey(mock_values):
         perms_container,
     )
     output = render.render()
-    assert (
-        output["services"]["redis_container"]["image"]
-        == "ghcr.io/valkey-io/valkey:latest"
-    )
+    assert output["services"]["redis_container"]["image"] == "ghcr.io/valkey-io/valkey:latest"
 
 
 def test_add_mariadb(mock_values):
@@ -635,30 +597,15 @@ def test_add_mariadb(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        m.container.depends.add_dependency(
-            "perms_container", "service_completed_successfully"
-        )
+        m.container.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
     assert "devices" not in output["services"]["mariadb_container"]
-    assert (
-        "reservations"
-        not in output["services"]["mariadb_container"]["deploy"]["resources"]
-    )
+    assert "reservations" not in output["services"]["mariadb_container"]["deploy"]["resources"]
     assert output["services"]["mariadb_container"]["stop_grace_period"] == "60s"
     assert output["services"]["mariadb_container"]["image"] == "mariadb:latest"
     assert output["services"]["mariadb_container"]["user"] == "999:999"
-    assert (
-        output["services"]["mariadb_container"]["deploy"]["resources"][
-            "limits"
-        ]["cpus"]
-        == "2.0"
-    )
-    assert (
-        output["services"]["mariadb_container"]["deploy"]["resources"][
-            "limits"
-        ]["memory"]
-        == "4096M"
-    )
+    assert output["services"]["mariadb_container"]["deploy"]["resources"]["limits"]["cpus"] == "2.0"
+    assert output["services"]["mariadb_container"]["deploy"]["resources"]["limits"]["memory"] == "4096M"
     assert output["services"]["mariadb_container"]["healthcheck"] == {
         "test": [
             "CMD",
@@ -747,40 +694,24 @@ def test_add_perms_container(mock_values):
     c1.add_storage("/some/path10", read_only_volume)
 
     perms_container = render.deps.perms("test_perms_container")
-    perms_container.add_or_skip_action(
-        "data", volume_perms, {"uid": 1000, "gid": 1000, "mode": "check"}
-    )
-    perms_container.add_or_skip_action(
-        "data2", volume_no_perms, {"uid": 1000, "gid": 1000, "mode": "check"}
-    )
-    perms_container.add_or_skip_action(
-        "data3", host_path_perms, {"uid": 1000, "gid": 1000, "mode": "check"}
-    )
-    perms_container.add_or_skip_action(
-        "data4", host_path_no_perms, {"uid": 1000, "gid": 1000, "mode": "check"}
-    )
+    perms_container.add_or_skip_action("data", volume_perms, {"uid": 1000, "gid": 1000, "mode": "check"})
+    perms_container.add_or_skip_action("data2", volume_no_perms, {"uid": 1000, "gid": 1000, "mode": "check"})
+    perms_container.add_or_skip_action("data3", host_path_perms, {"uid": 1000, "gid": 1000, "mode": "check"})
+    perms_container.add_or_skip_action("data4", host_path_no_perms, {"uid": 1000, "gid": 1000, "mode": "check"})
     perms_container.add_or_skip_action(
         "data5",
         host_path_acl_perms,
         {"uid": 1000, "gid": 1000, "mode": "check"},
     )
-    perms_container.add_or_skip_action(
-        "data6", ix_volume_no_perms, {"uid": 1000, "gid": 1000, "mode": "check"}
-    )
-    perms_container.add_or_skip_action(
-        "data7", ix_volume_perms, {"uid": 1000, "gid": 1000, "mode": "check"}
-    )
+    perms_container.add_or_skip_action("data6", ix_volume_no_perms, {"uid": 1000, "gid": 1000, "mode": "check"})
+    perms_container.add_or_skip_action("data7", ix_volume_perms, {"uid": 1000, "gid": 1000, "mode": "check"})
     perms_container.add_or_skip_action(
         "data8",
         ix_volume_acl_perms,
         {"uid": 1000, "gid": 1000, "mode": "check"},
     )
-    perms_container.add_or_skip_action(
-        "data9", temp_volume, {"uid": 1000, "gid": 1000, "mode": "check"}
-    )
-    perms_container.add_or_skip_action(
-        "data10", read_only_volume, {"uid": 1000, "gid": 1000, "mode": "check"}
-    )
+    perms_container.add_or_skip_action("data9", temp_volume, {"uid": 1000, "gid": 1000, "mode": "check"})
+    perms_container.add_or_skip_action("data10", read_only_volume, {"uid": 1000, "gid": 1000, "mode": "check"})
     postgres = render.deps.postgres(
         "postgres_container",
         "postgres_image",
@@ -833,18 +764,10 @@ def test_add_perms_container(mock_values):
 
     if perms_container.has_actions():
         perms_container.activate()
-        c1.depends.add_dependency(
-            "test_perms_container", "service_completed_successfully"
-        )
-        postgres.container.depends.add_dependency(
-            "test_perms_container", "service_completed_successfully"
-        )
-        redis.container.depends.add_dependency(
-            "test_perms_container", "service_completed_successfully"
-        )
-        mariadb.container.depends.add_dependency(
-            "test_perms_container", "service_completed_successfully"
-        )
+        c1.depends.add_dependency("test_perms_container", "service_completed_successfully")
+        postgres.container.depends.add_dependency("test_perms_container", "service_completed_successfully")
+        redis.container.depends.add_dependency("test_perms_container", "service_completed_successfully")
+        mariadb.container.depends.add_dependency("test_perms_container", "service_completed_successfully")
     output = render.render()
     assert output["services"]["test_perms_container"]["network_mode"] == "none"
     assert output["services"]["test_container"]["depends_on"] == {
@@ -863,9 +786,7 @@ def test_add_perms_container(mock_values):
         {"read_only": False, "mount_path": "/mnt/permission/mariadb_container_mariadb_data", "is_temporary": False, "identifier": "mariadb_container_mariadb_data", "recursive": False, "mode": "check", "uid": 999, "gid": 999, "chmod": None}, # noqa
     ]
     # fmt: on
-    assert output["configs"]["permissions_actions_data"][
-        "content"
-    ] == json.dumps(content)
+    assert output["configs"]["permissions_actions_data"]["content"] == json.dumps(content)
     assert output["services"]["test_perms_container"]["entrypoint"] == [
         "python3",
         "/script/permissions.py",
@@ -882,13 +803,9 @@ def test_add_duplicate_perms_action(render, c1):
     }
     c1.add_storage("/some/path", vol_config)
     perms_container = render.deps.perms("test_perms_container")
-    perms_container.add_or_skip_action(
-        "data", vol_config, {"uid": 1000, "gid": 1000, "mode": "check"}
-    )
+    perms_container.add_or_skip_action("data", vol_config, {"uid": 1000, "gid": 1000, "mode": "check"})
     with pytest.raises(RenderError, match=r"Action with id \[data\] already used for another permission action"):
-        perms_container.add_or_skip_action(
-            "data", vol_config, {"uid": 1000, "gid": 1000, "mode": "check"}
-        )
+        perms_container.add_or_skip_action("data", vol_config, {"uid": 1000, "gid": 1000, "mode": "check"})
 
 
 def test_add_perm_action_without_auto_perms_enabled(render, c1):
@@ -901,14 +818,10 @@ def test_add_perm_action_without_auto_perms_enabled(render, c1):
     }
     c1.add_storage("/some/path", vol_config)
     perms_container = render.deps.perms("test_perms_container")
-    perms_container.add_or_skip_action(
-        "data", vol_config, {"uid": 1000, "gid": 1000, "mode": "check"}
-    )
+    perms_container.add_or_skip_action("data", vol_config, {"uid": 1000, "gid": 1000, "mode": "check"})
     if perms_container.has_actions():
         perms_container.activate()
-        c1.depends.add_dependency(
-            "test_perms_container", "service_completed_successfully"
-        )
+        c1.depends.add_dependency("test_perms_container", "service_completed_successfully")
     output = render.render()
     assert "configs" not in output
     assert "ix-test_perms_container" not in output["services"]
@@ -998,9 +911,7 @@ def test_postgres_with_upgrade_container(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        pg.add_dependency(
-            "test_perms_container", "service_completed_successfully"
-        )
+        pg.add_dependency("test_perms_container", "service_completed_successfully")
     output = render.render()
     pg = output["services"]["postgres_container"]
     pgup = output["services"]["postgres_container_upgrade"]
@@ -1013,13 +924,9 @@ def test_postgres_with_upgrade_container(mock_values):
     assert pg["environment"] == pgup_env
     assert pg["depends_on"] == {
         "test_perms_container": {"condition": "service_completed_successfully"},
-        "postgres_container_upgrade": {
-            "condition": "service_completed_successfully"
-        },
+        "postgres_container_upgrade": {"condition": "service_completed_successfully"},
     }
-    assert pgup["depends_on"] == {
-        "test_perms_container": {"condition": "service_completed_successfully"}
-    }
+    assert pgup["depends_on"] == {"test_perms_container": {"condition": "service_completed_successfully"}}
     assert pgup["restart"] == "on-failure:1"
     assert pgup["healthcheck"] == {"disable": True}
     assert pgup["image"] == "ixsystems/postgres-upgrade:1.0.0"
@@ -1054,9 +961,7 @@ def test_postgres_version_with_digest_pin(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        pg.add_dependency(
-            "test_perms_container", "service_completed_successfully"
-        )
+        pg.add_dependency("test_perms_container", "service_completed_successfully")
     output = render.render()
     pgup = output["services"]["postgres_container_upgrade"]
     assert pgup["environment"]["TARGET_VERSION"] == "17"
@@ -1099,9 +1004,7 @@ def test_postgres_healthcheck_binary(mock_values, repo, tag, binary):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        pg.add_dependency(
-            "test_perms_container", "service_completed_successfully"
-        )
+        pg.add_dependency("test_perms_container", "service_completed_successfully")
     output = render.render()
     assert output["services"]["postgres_container"]["healthcheck"]["test"][1] == binary
 
@@ -1134,30 +1037,15 @@ def test_add_mongodb(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        m.container.depends.add_dependency(
-            "perms_container", "service_completed_successfully"
-        )
+        m.container.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
     assert "devices" not in output["services"]["mongodb_container"]
-    assert (
-        "reservations"
-        not in output["services"]["mongodb_container"]["deploy"]["resources"]
-    )
+    assert "reservations" not in output["services"]["mongodb_container"]["deploy"]["resources"]
     assert output["services"]["mongodb_container"]["stop_grace_period"] == "60s"
     assert output["services"]["mongodb_container"]["image"] == "mongo:latest"
     assert output["services"]["mongodb_container"]["user"] == "568:568"
-    assert (
-        output["services"]["mongodb_container"]["deploy"]["resources"][
-            "limits"
-        ]["cpus"]
-        == "2.0"
-    )
-    assert (
-        output["services"]["mongodb_container"]["deploy"]["resources"][
-            "limits"
-        ]["memory"]
-        == "4096M"
-    )
+    assert output["services"]["mongodb_container"]["deploy"]["resources"]["limits"]["cpus"] == "2.0"
+    assert output["services"]["mongodb_container"]["deploy"]["resources"]["limits"]["memory"] == "4096M"
     assert output["services"]["mongodb_container"]["healthcheck"] == {
         "test": [
             "CMD",
@@ -1226,33 +1114,15 @@ def test_add_meilisearch(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        m.container.depends.add_dependency(
-            "perms_container", "service_completed_successfully"
-        )
+        m.container.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
     assert "devices" not in output["services"]["meili_container"]
-    assert (
-        "reservations"
-        not in output["services"]["meili_container"]["deploy"]["resources"]
-    )
+    assert "reservations" not in output["services"]["meili_container"]["deploy"]["resources"]
     assert output["services"]["meili_container"]["stop_grace_period"] == "60s"
-    assert (
-        output["services"]["meili_container"]["image"]
-        == "getmeili/meilisearch:v1.17.0"
-    )
+    assert output["services"]["meili_container"]["image"] == "getmeili/meilisearch:v1.17.0"
     assert output["services"]["meili_container"]["user"] == "568:568"
-    assert (
-        output["services"]["meili_container"]["deploy"]["resources"]["limits"][
-            "cpus"
-        ]
-        == "2.0"
-    )
-    assert (
-        output["services"]["meili_container"]["deploy"]["resources"]["limits"][
-            "memory"
-        ]
-        == "4096M"
-    )
+    assert output["services"]["meili_container"]["deploy"]["resources"]["limits"]["cpus"] == "2.0"
+    assert output["services"]["meili_container"]["deploy"]["resources"]["limits"]["memory"] == "4096M"
     assert output["services"]["meili_container"]["healthcheck"] == {
         "test": [
             "CMD",
@@ -1323,33 +1193,15 @@ def test_add_elasticsearch(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        m.container.depends.add_dependency(
-            "perms_container", "service_completed_successfully"
-        )
+        m.container.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
     assert "devices" not in output["services"]["elastic_container"]
-    assert (
-        "reservations"
-        not in output["services"]["elastic_container"]["deploy"]["resources"]
-    )
+    assert "reservations" not in output["services"]["elastic_container"]["deploy"]["resources"]
     assert output["services"]["elastic_container"]["stop_grace_period"] == "60s"
-    assert (
-        output["services"]["elastic_container"]["image"]
-        == "elasticsearch:9.1.2"
-    )
+    assert output["services"]["elastic_container"]["image"] == "elasticsearch:9.1.2"
     assert output["services"]["elastic_container"]["user"] == "1000:1000"
-    assert (
-        output["services"]["elastic_container"]["deploy"]["resources"][
-            "limits"
-        ]["cpus"]
-        == "2.0"
-    )
-    assert (
-        output["services"]["elastic_container"]["deploy"]["resources"][
-            "limits"
-        ]["memory"]
-        == "4096M"
-    )
+    assert output["services"]["elastic_container"]["deploy"]["resources"]["limits"]["cpus"] == "2.0"
+    assert output["services"]["elastic_container"]["deploy"]["resources"]["limits"]["memory"] == "4096M"
     assert output["services"]["elastic_container"]["healthcheck"] == {
         "test": [
             "CMD",
@@ -1423,30 +1275,15 @@ def test_add_solr(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        m.container.depends.add_dependency(
-            "perms_container", "service_completed_successfully"
-        )
+        m.container.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
     assert "devices" not in output["services"]["solr_container"]
-    assert (
-        "reservations"
-        not in output["services"]["solr_container"]["deploy"]["resources"]
-    )
+    assert "reservations" not in output["services"]["solr_container"]["deploy"]["resources"]
     assert output["services"]["solr_container"]["stop_grace_period"] == "60s"
     assert output["services"]["solr_container"]["image"] == "solr:9.9.0"
     assert output["services"]["solr_container"]["user"] == "568:568"
-    assert (
-        output["services"]["solr_container"]["deploy"]["resources"]["limits"][
-            "cpus"
-        ]
-        == "2.0"
-    )
-    assert (
-        output["services"]["solr_container"]["deploy"]["resources"]["limits"][
-            "memory"
-        ]
-        == "4096M"
-    )
+    assert output["services"]["solr_container"]["deploy"]["resources"]["limits"]["cpus"] == "2.0"
+    assert output["services"]["solr_container"]["deploy"]["resources"]["limits"]["memory"] == "4096M"
     assert output["services"]["solr_container"]["healthcheck"] == {
         "test": [
             "CMD",
@@ -1509,28 +1346,12 @@ def test_add_tika(mock_values):
     )
     output = render.render()
     assert "devices" not in output["services"]["tika_container"]
-    assert (
-        "reservations"
-        not in output["services"]["tika_container"]["deploy"]["resources"]
-    )
+    assert "reservations" not in output["services"]["tika_container"]["deploy"]["resources"]
     assert output["services"]["tika_container"]["stop_grace_period"] == "60s"
-    assert (
-        output["services"]["tika_container"]["image"]
-        == "apache/tika:3.2.3.0-full"
-    )
+    assert output["services"]["tika_container"]["image"] == "apache/tika:3.2.3.0-full"
     assert output["services"]["tika_container"]["user"] == "568:568"
-    assert (
-        output["services"]["tika_container"]["deploy"]["resources"]["limits"][
-            "cpus"
-        ]
-        == "2.0"
-    )
-    assert (
-        output["services"]["tika_container"]["deploy"]["resources"]["limits"][
-            "memory"
-        ]
-        == "4096M"
-    )
+    assert output["services"]["tika_container"]["deploy"]["resources"]["limits"]["cpus"] == "2.0"
+    assert output["services"]["tika_container"]["deploy"]["resources"]["limits"]["memory"] == "4096M"
     assert output["services"]["tika_container"]["healthcheck"] == {
         "test": [
             "CMD",
@@ -1576,29 +1397,12 @@ def test_add_memcached(mock_values):
     )
     output = render.render()
     assert "devices" not in output["services"]["memcached_container"]
-    assert (
-        "reservations"
-        not in output["services"]["memcached_container"]["deploy"]["resources"]
-    )
-    assert (
-        output["services"]["memcached_container"]["stop_grace_period"] == "60s"
-    )
-    assert (
-        output["services"]["memcached_container"]["image"] == "memcached:1.6.40"
-    )
+    assert "reservations" not in output["services"]["memcached_container"]["deploy"]["resources"]
+    assert output["services"]["memcached_container"]["stop_grace_period"] == "60s"
+    assert output["services"]["memcached_container"]["image"] == "memcached:1.6.40"
     assert output["services"]["memcached_container"]["user"] == "568:568"
-    assert (
-        output["services"]["memcached_container"]["deploy"]["resources"][
-            "limits"
-        ]["cpus"]
-        == "2.0"
-    )
-    assert (
-        output["services"]["memcached_container"]["deploy"]["resources"][
-            "limits"
-        ]["memory"]
-        == "4096M"
-    )
+    assert output["services"]["memcached_container"]["deploy"]["resources"]["limits"]["cpus"] == "2.0"
+    assert output["services"]["memcached_container"]["deploy"]["resources"]["limits"]["memory"] == "4096M"
     assert output["services"]["memcached_container"]["healthcheck"] == {
         "test": [
             "CMD",

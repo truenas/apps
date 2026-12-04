@@ -1,6 +1,5 @@
-import pytest
-
 from base.error import RenderError
+import pytest
 
 
 def test_add_sysctl(render, c1):

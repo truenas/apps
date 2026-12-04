@@ -1,6 +1,5 @@
-import pytest
-
 from base.error import RenderError
+import pytest
 
 
 @pytest.fixture
@@ -250,9 +249,7 @@ def test_auto_add_networks(render, c1):
             r"cannot have the same gateway priority \[1\]",
             id="add_network_with_duplicate_gateway_priority",
         ),
-        pytest.param(
-            {"priority": 1}, r"cannot have the same priority \[1\]", id="add_network_with_duplicate_priority"
-        ),
+        pytest.param({"priority": 1}, r"cannot have the same priority \[1\]", id="add_network_with_duplicate_priority"),
     ],
 )
 def test_add_network_with_duplicate(render, c1, config, match):

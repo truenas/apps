@@ -3,19 +3,19 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .render import Render
 
-from .deps_chromadb import ChromaContainer, ChromaConfig
-from .deps_cron import CronContainer, CronConfig
-from .deps_elastic import ElasticSearchContainer, ElasticConfig
-from .deps_guacd import GuacdContainer, GuacdConfig
-from .deps_mariadb import MariadbContainer, MariadbConfig
-from .deps_meilisearch import MeilisearchContainer, MeiliConfig
-from .deps_memcached import MemcachedContainer, MemcachedConfig
-from .deps_mongodb import MongoDBContainer, MongoDBConfig
+from .deps_chromadb import ChromaConfig, ChromaContainer
+from .deps_cron import CronConfig, CronContainer
+from .deps_elastic import ElasticConfig, ElasticSearchContainer
+from .deps_guacd import GuacdConfig, GuacdContainer
+from .deps_mariadb import MariadbConfig, MariadbContainer
+from .deps_meilisearch import MeiliConfig, MeilisearchContainer
+from .deps_memcached import MemcachedConfig, MemcachedContainer
+from .deps_mongodb import MongoDBConfig, MongoDBContainer
 from .deps_perms import PermsContainer
-from .deps_postgres import PostgresContainer, PostgresConfig
-from .deps_redis import RedisContainer, RedisConfig
-from .deps_solr import SolrContainer, SolrConfig
-from .deps_tika import TikaContainer, TikaConfig
+from .deps_postgres import PostgresConfig, PostgresContainer
+from .deps_redis import RedisConfig, RedisContainer
+from .deps_solr import SolrConfig, SolrContainer
+from .deps_tika import TikaConfig, TikaContainer
 
 
 class Deps:

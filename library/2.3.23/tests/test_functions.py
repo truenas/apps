@@ -1,9 +1,8 @@
-import re
 from collections import Counter
-
-import pytest
+import re
 
 from base.error import RenderError
+import pytest
 
 
 @pytest.fixture

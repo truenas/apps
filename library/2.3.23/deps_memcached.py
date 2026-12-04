@@ -1,5 +1,4 @@
-from typing import TYPE_CHECKING, TypedDict, NotRequired
-
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 if TYPE_CHECKING:
     from .render import Render
@@ -17,7 +16,6 @@ SUPPORTED_REPOS = ["memcached"]
 
 
 class MemcachedContainer:
-
     def __init__(self, render_instance: "Render", name: str, image: str, config: MemcachedConfig):
         self._render_instance = render_instance
         self._name = name

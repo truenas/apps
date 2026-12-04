@@ -1,14 +1,14 @@
+from collections.abc import Mapping
 import json
 import pathlib
-from typing import TYPE_CHECKING
-
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .render import Render
     from .storage import IxStorage
 
 from .error import RenderError
-from .validations import valid_octal_mode_or_raise, valid_fs_path_or_raise
+from .validations import valid_fs_path_or_raise, valid_octal_mode_or_raise
 
 
 class PermsContainer:
@@ -18,7 +18,7 @@ class PermsContainer:
         self.actions: set[str] = set()
         self.parsed_configs: list[dict] = []
 
-    def add_or_skip_action(self, identifier: str, volume_config: "IxStorage", action_config: dict):
+    def add_or_skip_action(self, identifier: str, volume_config: "IxStorage", action_config: Mapping[str, Any]):
         identifier = self.normalize_identifier_for_path(identifier)
         if identifier in self.actions:
             raise RenderError(f"Action with id [{identifier}] already used for another permission action")
@@ -28,7 +28,7 @@ class PermsContainer:
             self.parsed_configs.append(parsed_action)
             self.actions.add(identifier)
 
-    def parse_action(self, identifier: str, volume_config: "IxStorage", action_config: dict):
+    def parse_action(self, identifier: str, volume_config: "IxStorage", action_config: Mapping[str, Any]):
         valid_modes = [
             "always",  # Always set permissions, without checking.
             "check",  # Checks if permissions are correct, and set them if not.

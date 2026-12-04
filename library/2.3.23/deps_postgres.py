@@ -1,15 +1,14 @@
 import re
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 import urllib.parse
-from typing import TYPE_CHECKING, TypedDict, NotRequired
-
 
 if TYPE_CHECKING:
     from .render import Render
     from .storage import IxStorage
 
 
-from .error import RenderError
 from .deps_perms import PermsContainer
+from .error import RenderError
 from .validations import valid_port_or_raise
 
 
@@ -101,6 +100,9 @@ def get_major_version(variant: str, tag: str):
 
         def oper(x):
             return x.split(".")[0]
+
+    else:
+        raise RenderError(f"Could not determine major version for unknown variant [{variant}]")
 
     if not regex.match(tag):
         raise RenderError(f"Could not determine major version from tag [{tag}] for variant [{variant}]")

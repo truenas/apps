@@ -1,6 +1,5 @@
-import pytest
-
 from base.error import RenderError
+import pytest
 
 
 def test_add_duplicate_config_with_different_data(c1):

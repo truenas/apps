@@ -1,6 +1,7 @@
-import json
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Dict, List, Any, Optional, Callable, Union
+import json
+from typing import Any
 
 
 # Keep the original constants but with better organization
@@ -53,29 +54,29 @@ class ProviderField:
     provider_key: str
     ui_key: str
     field_type: str = FieldType.STRING
-    default: Optional[Any] = None
-    func: Optional[Callable] = None
+    default: Any | None = None
+    func: Callable | None = None
 
 
 @dataclass
 class ProviderCombo:
     """Represents an authentication combination"""
 
-    required: List[ProviderField]
-    optional: List[ProviderField] = field(default_factory=list)
+    required: list[ProviderField]
+    optional: list[ProviderField] = field(default_factory=list)
 
 
 @dataclass
 class ProviderSchema:
     """Schema definition for a DNS provider"""
 
-    required: List[ProviderField] = field(default_factory=list)
-    optional: List[ProviderField] = field(default_factory=list)
-    combos: List[ProviderCombo] = field(default_factory=list)
+    required: list[ProviderField] = field(default_factory=list)
+    optional: list[ProviderField] = field(default_factory=list)
+    combos: list[ProviderCombo] = field(default_factory=list)
 
 
 # Convert the old dictionary schema to use dataclasses
-providers_schema: Dict[str, ProviderSchema] = {
+providers_schema: dict[str, ProviderSchema] = {
     "aliyun": ProviderSchema(
         required=[
             ProviderField("access_key_id", "aliyun_access_key"),
@@ -398,7 +399,7 @@ class Config:
         self.values = values
 
     def validate_public_ip_providers(
-        self, items: List[Dict[str, Any]], valid: List[str], category: str = "", allow_custom: bool = False
+        self, items: Sequence[Mapping[str, Any]], valid: list[str], category: str = "", allow_custom: bool = False
     ) -> None:
 
         for item in items:
@@ -423,7 +424,7 @@ class Config:
                     f"Expected [provider] to be one of [{', '.join(valid)}], got [{item['provider']}] for [{category}]"
                 )
 
-    def get_public_ip_providers(self, category: str, items: List[Dict[str, Any]]) -> str:
+    def get_public_ip_providers(self, category: str, items: Sequence[Mapping[str, Any]]) -> str:
         items = items or []
         result = []
 
@@ -456,7 +457,7 @@ class Config:
 
         return ",".join(result)
 
-    def get_providers_config(self, items: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def get_providers_config(self, items: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         items = items or []
         result = []
 
@@ -469,7 +470,7 @@ class Config:
             if not item.get("domain", ""):
                 self.fail(f"Expected [domain] to be set for provider [{item['provider']}]")
 
-            if not item.get("ip_version", "") in IPVersions.ALL:
+            if item.get("ip_version", "") not in IPVersions.ALL:
                 self.fail(
                     f"Expected [ip_version] to be one of [{', '.join(IPVersions.ALL)}], got [{item['ip_version']}]"
                 )
@@ -486,12 +487,12 @@ class Config:
 
         return {"settings": result}
 
-    def required_key(self, item: Dict[str, Any], key: str) -> Any:
+    def required_key(self, item: Mapping[str, Any], key: str) -> Any:
         if not item.get(key):
             self.fail(f"Expected [{key}] to be set for [{item['provider']}]")
         return item[key]
 
-    def get_provider_config(self, item: Dict[str, Any]) -> Dict[str, Any]:
+    def get_provider_config(self, item: Mapping[str, Any]) -> dict[str, Any]:
         if item["provider"] not in providers_schema:
             self.fail(
                 f"Expected [provider] to be one of [{', '.join(providers_schema.keys())}], got [{item['provider']}]"
@@ -529,7 +530,7 @@ class Config:
 
         return result
 
-    def get_combo_data(self, item: Dict[str, Any], combo: ProviderCombo) -> Dict[str, Any]:
+    def get_combo_data(self, item: Mapping[str, Any], combo: ProviderCombo) -> dict[str, Any]:
         """Get combo authentication data"""
         result = {}
         for required_field in combo.required:
@@ -540,7 +541,7 @@ class Config:
             )
         return result
 
-    def get_optional_data(self, item: Dict[str, Any], data: Union[ProviderSchema, ProviderCombo]) -> Dict[str, Any]:
+    def get_optional_data(self, item: Mapping[str, Any], data: ProviderSchema | ProviderCombo) -> dict[str, Any]:
         result = {}
         for optional_field in data.optional:
             if optional_field.ui_key in item:
@@ -551,7 +552,7 @@ class Config:
                 result[optional_field.provider_key] = optional_field.default
         return result
 
-    def get_combos_printout(self, combos: List[ProviderCombo]) -> List[str]:
+    def get_combos_printout(self, combos: list[ProviderCombo]) -> list[str]:
         result = []
         for combo in combos:
             result.append(f"[{', '.join([field.provider_key for field in combo.required])}]")

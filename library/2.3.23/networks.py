@@ -1,12 +1,13 @@
-from typing import TYPE_CHECKING
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .render import Render
 
 from .error import RenderError
 from .labels import Labels
-from .validations import valid_mac_or_raise, valid_ip_or_raise
+from .validations import valid_ip_or_raise, valid_mac_or_raise
 
 
 class Networks:
@@ -100,7 +101,7 @@ class NetworkConfig:
 
 
 class Network:
-    def __init__(self, name: str, config: dict = {}):
+    def __init__(self, name: str, config: Mapping[str, Any] = {}):
         self._name = name
         self._config = NetworkConfig(**config)
 
@@ -145,7 +146,7 @@ class ContainerNetworks:
         self._render_instance = render_instance
         self._networks: dict[str, ContainerNetwork] = {}
 
-    def add(self, container_name: str, net_name: str, config: dict = {}):
+    def add(self, container_name: str, net_name: str, config: Mapping[str, Any] = {}):
         if not self._render_instance.networks.exists(net_name):
             raise RenderError(
                 f"Network [{net_name}] must be first registered. "
@@ -224,7 +225,7 @@ class ContainerNetworks:
 
 
 class ContainerNetwork:
-    def __init__(self, name: str, config: dict = {}):
+    def __init__(self, name: str, config: Mapping[str, Any] = {}):
         self._name = name
         self._config = ContainerNetworkConfig(**config)
 
@@ -245,7 +246,7 @@ class ContainerNetwork:
         if self._config.aliases:
             if len(self._config.aliases) != len(set(self._config.aliases)):
                 raise RenderError(
-                    f"Network [{self._name}] cannot have duplicate aliases " f"[{', '.join(self._config.aliases)}]"
+                    f"Network [{self._name}] cannot have duplicate aliases [{', '.join(self._config.aliases)}]"
                 )
             result["aliases"] = self._config.aliases
         return result

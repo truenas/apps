@@ -1,18 +1,17 @@
-from typing import TYPE_CHECKING, TypedDict, NotRequired, List
-
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 if TYPE_CHECKING:
     from .render import Render
     from .storage import IxStorage
 
 
-from .error import RenderError
 from .deps_perms import PermsContainer
+from .error import RenderError
 
 
 class SolrConfig(TypedDict):
     core: str
-    modules: NotRequired[List[str]]
+    modules: NotRequired[list[str]]
     port: NotRequired[int]
     volume: "IxStorage"
 
