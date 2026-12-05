@@ -1,29 +1,52 @@
 {% set tpl = ix_lib.base.render.Render(values) %}
-{% set c = tpl.add_container(values.consts.app_container_name, "image") %}
-{% do c.set_user(values.run_as.user, values.run_as.group) %}
-{% do c.set_read_only(true) %}
-{% do c.healthcheck.use_built_in() %}
-{% do c.add_port(values.network.web_port, {"container_port": 8788}) %}
-{% do c.add_storage("/tmp", {"type": "tmpfs", "tmpfs_config": {"size": 32, "mode": "0770", "uid": values.run_as.user, "gid": values.run_as.group, "exec": false}}) %}
-{% do c.environment.add_env("BOOKFETCH_YANDEX_ENABLED", "1" if values.bookfetch.yandex_enabled else "0") %}
-{% for key, env in [("oauth_client_id", "BOOKFETCH_OAUTH_CLIENT_ID"), ("oauth_client_secret", "BOOKFETCH_OAUTH_CLIENT_SECRET"), ("oauth_callback_url", "BOOKFETCH_OAUTH_CALLBACK_URL")] %}
-  {% do c.environment.add_env(env, values.bookfetch.get(key, "") if values.bookfetch.yandex_enabled else "") %}
-{% endfor %}
-{% do c.environment.add_env("BOOKFETCH_EXPORT_ENABLED", "1" if values.bookfetch.export_enabled else "0") %}
-{% do c.environment.add_env("BOOKFETCH_SECURE_COOKIE", "1" if values.bookfetch.secure_cookie else "0") %}
-{% set perms = tpl.deps.perms(values.consts.perms_container_name) %}
-{% set action = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check", "chmod": "0770", "recursive": false} %}
-{% for name, dest in [("data", "/data"), ("storage", "/storage"), ("export", "/bookorbit-drop")] %}
-  {% set store = values.storage[name] %}
-  {% do c.add_storage(dest, store) %}
-  {# Never auto-change permissions on user-selected host paths. #}
-  {% if store.type == "ix_volume" %}
-    {% do perms.add_or_skip_action(name, store, action) %}
-  {% endif %}
-{% endfor %}
-{% if perms.has_actions() %}
-  {% do perms.activate() %}
-  {% do c.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+
+{% set c1 = tpl.add_container(values.consts.bookfetch_container_name, "image") %}
+{% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
+{% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check", "chmod": "0770"} %}
+
+{% do c1.set_user(values.run_as.user, values.run_as.group) %}
+{% do c1.set_read_only(true) %}
+{% do c1.healthcheck.use_built_in() %}
+
+{% do c1.environment.add_env("BOOKFETCH_DATA_DIR", values.consts.data_path) %}
+{% do c1.environment.add_env("BOOKFETCH_YANDEX_ENABLED", "1" if values.bookfetch.yandex_enabled else "0") %}
+{% if values.bookfetch.yandex_enabled %}
+  {% do c1.environment.add_env("BOOKFETCH_OAUTH_CLIENT_ID", values.bookfetch.oauth_client_id) %}
+  {% do c1.environment.add_env("BOOKFETCH_OAUTH_CLIENT_SECRET", values.bookfetch.oauth_client_secret) %}
+  {% do c1.environment.add_env("BOOKFETCH_OAUTH_CALLBACK_URL", values.bookfetch.oauth_callback_url) %}
+{% else %}
+  {% do c1.environment.add_env("BOOKFETCH_OAUTH_CLIENT_ID", "") %}
+  {% do c1.environment.add_env("BOOKFETCH_OAUTH_CLIENT_SECRET", "") %}
+  {% do c1.environment.add_env("BOOKFETCH_OAUTH_CALLBACK_URL", "") %}
 {% endif %}
+{% do c1.environment.add_env("BOOKFETCH_EXPORT_ENABLED", "1" if values.bookfetch.export_enabled else "0") %}
+{% do c1.environment.add_env("BOOKFETCH_SECURE_COOKIE", "1" if values.bookfetch.secure_cookie else "0") %}
+
+{% do c1.environment.add_user_envs(values.bookfetch.additional_envs) %}
+
+{% do c1.add_port(values.network.web_port, {"container_port": 8788}) %}
+
+{% do c1.add_storage("/tmp", {"type": "tmpfs", "tmpfs_config": {"size": 32, "mode": "0770", "uid": values.run_as.user, "gid": values.run_as.group, "exec": false}}) %}
+
+{% do c1.add_storage(values.consts.data_path, values.storage.data) %}
+{% do perm_container.add_or_skip_action("data", values.storage.data, perms_config) %}
+
+{% do c1.add_storage("/storage", values.storage.storage) %}
+{% do perm_container.add_or_skip_action("storage", values.storage.storage, perms_config) %}
+
+{% do c1.add_storage("/bookorbit-drop", values.storage.export) %}
+{% do perm_container.add_or_skip_action("export", values.storage.export, perms_config) %}
+
+{% for store in values.storage.additional_storage %}
+  {% do c1.add_storage(store.mount_path, store) %}
+  {% do perm_container.add_or_skip_action(store.mount_path, store, perms_config) %}
+{% endfor %}
+
+{% if perm_container.has_actions() %}
+  {% do perm_container.activate() %}
+  {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+{% endif %}
+
 {% do tpl.portals.add(values.network.web_port) %}
+
 {{ tpl.render() | tojson }}
