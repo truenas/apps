@@ -1,0 +1,43 @@
+{% import "macros/config.sh" as config_macro %}
+
+{% set tpl = ix_lib.base.render.Render(values) %}
+{% set app = tpl.add_container(values.consts.cliproxyapi_container_name, "image") %}
+{% set config = tpl.add_container(values.consts.config_container_name, "container_utils_image") %}
+{% set permissions = tpl.deps.perms(values.consts.perms_container_name) %}
+{% set data_path = values.consts.data_path %}
+{% set api_port = values.consts.api_port %}
+
+{% do config.setup_as_helper() %}
+{% do config.set_user(values.run_as.user, values.run_as.group) %}
+{% do config.configs.add("initialize_config", config_macro.config(data_path, api_port), "/setup/config.sh", "0555") %}
+{% do config.set_entrypoint(["/bin/sh", "/setup/config.sh"]) %}
+{% do config.environment.add_env("CLIPROXYAPI_CLIENT_KEY", values.cliproxyapi.client_api_key) %}
+{% do config.environment.add_env("CLIPROXYAPI_MANAGEMENT_KEY", values.cliproxyapi.management_key) %}
+{% do config.add_storage(data_path, values.storage.data) %}
+
+{% do permissions.add_or_skip_action("data", values.storage.data, {
+  "uid": values.run_as.user, "gid": values.run_as.group, "mode": "check", "chmod": "0700"
+}) %}
+{% if permissions.has_actions() %}
+  {% do permissions.activate() %}
+  {% do config.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+{% endif %}
+
+{% do app.set_init(true) %}
+{% do app.set_read_only(true) %}
+{% do app.set_user(values.run_as.user, values.run_as.group) %}
+{% do app.set_entrypoint(["/bin/sh", "-c", "umask 077 && exec /CLIProxyAPI/CLIProxyAPI -config %s/config.yaml" | format(data_path)]) %}
+{% do app.environment.add_env("HOME", data_path) %}
+{% do app.environment.add_env("WRITABLE_PATH", data_path) %}
+{% do app.add_storage(data_path, values.storage.data) %}
+{% do app.add_storage("/tmp", {"type": "tmpfs"}) %}
+{% do app.depends.add_dependency(values.consts.config_container_name, "service_completed_successfully") %}
+{% do app.healthcheck.set_test("http", {"port": api_port, "path": "/healthz"}) %}
+{% do app.add_port(values.network.web_port, {"container_port": api_port}) %}
+
+{% if values.cliproxyapi.management_key %}
+  {% do tpl.portals.add(values.network.web_port, {"path": "/management.html"}) %}
+{% endif %}
+{% do tpl.notes.set_body(values.consts.notes_body) %}
+
+{{ tpl.render() | tojson }}
