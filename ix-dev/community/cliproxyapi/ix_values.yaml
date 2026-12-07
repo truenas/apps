@@ -11,9 +11,16 @@ consts:
   config_container_name: config
   perms_container_name: permissions
   data_path: /data
+  # Host networking shares the host's socket table. Match a listener owned by this gateway.
+  listener_check: |
+    port=$(printf '%04X' "$1")
+    for pid in $(pidof CLIProxyAPI); do
+      find -L "/proc/$pid/fd" -maxdepth 1 -type s -printf '%i\n'
+    done |
+      awk -v port="$port" '
+        FILENAME == "-" { owned[$1] = 1; next }
+        $4 == "0A" && $2 ~ (":" port "$") && ($10 in owned) { listening = 1 }
+        END { exit !listening }
+      ' - /proc/net/tcp*
   notes_body: |
-    Add a model provider in the optional Management UI or in `/data/config.yaml` before using the proxy.
-    The initial keys apply when TrueNAS creates the file. If you leave the initial client key blank, find the generated key under `access.api-keys` in that file. Use different client and management keys.
-    Manage keys, providers, TLS, and other CLIProxyAPI settings in the file or through the Management UI where supported. Use the TrueNAS app form to change the listener port or the Management UI link scheme.
-    Use `/v1` for OpenAI-compatible clients and send a configured client key as a bearer token. Use a trusted network or HTTPS when sending credentials.
-    For remote Codex OAuth, paste the full browser redirect URL into the Management UI to finish login. See the [CLIProxyAPI documentation](https://help.router-for.me/) for provider setup.
+    Find the generated client key under `access.api-keys` in `/data/config.yaml`.
