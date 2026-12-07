@@ -1,0 +1,117 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+
+{% if not values.browserbox.accept_agreement %}
+  {% do tpl.funcs.fail("Accept the BrowserBox license terms to install BrowserBox.") %}
+{% endif %}
+
+{# BrowserBox serves four ports: audio (port - 2), documents (port - 1), main (port) and DevTools (port + 1).
+   The page connects back to the same port numbers, so each one is published on the same host and container port. #}
+{% set main_port = values.network.web_port.port_number %}
+{% if main_port < 4026 or main_port > 65532 %}
+  {% do tpl.funcs.fail("WebUI Port must be between 4026 and 65532, BrowserBox also uses the two ports below it and the one above it.") %}
+{% endif %}
+
+{# Seed the Home storage with the image's home (document viewer assets) once, as a Docker named volume would #}
+{% set seed = tpl.add_container(values.consts.seed_container_name, "image") %}
+{% do seed.setup_as_helper() %}
+{% do seed.add_caps(["CHOWN", "DAC_OVERRIDE", "FOWNER"]) %}
+{% do seed.set_entrypoint(["/bin/bash", "-c"]) %}
+{% do seed.set_command([
+  "set -e; if [ ! -e %s/.config/dosaygo/bbpro/chai ]; then cp -a %s/. %s/; fi" | format(values.consts.seed_path, values.consts.home_path, values.consts.seed_path)
+]) %}
+{% do seed.add_storage(values.consts.seed_path, values.storage.home) %}
+
+{% set c1 = tpl.add_container(values.consts.browserbox_container_name, "image") %}
+{% do c1.depends.add_dependency(values.consts.seed_container_name, "service_completed_successfully") %}
+
+{# The image starts as root, admits the mounted files, then drops to its own bbuser (uid 1000),
+   which uses sudo inside the container. So keep Docker's default capabilities and allow setuid.
+   SYS_NICE lets BrowserBox raise the priority of its streaming processes. #}
+{% do c1.remove_security_opt("no-new-privileges") %}
+{% do c1.add_caps([
+  "AUDIT_WRITE",
+  "CHOWN",
+  "DAC_OVERRIDE",
+  "FOWNER",
+  "FSETID",
+  "KILL",
+  "MKNOD",
+  "NET_BIND_SERVICE",
+  "NET_RAW",
+  "SETFCAP",
+  "SETGID",
+  "SETPCAP",
+  "SETUID",
+  "SYS_CHROOT",
+  "SYS_NICE",
+]) %}
+{% do c1.set_shm_size_mb(1024) %}
+{% do c1.set_grace_period(300) %}
+
+{% do c1.environment.add_env("LICENSE_KEY", values.browserbox.license_key) %}
+{% do c1.environment.add_env("BBX_TEST_AGREEMENT", "true") %}
+{% do c1.environment.add_env("BBX_HOSTNAME", values.browserbox.hostname) %}
+{% do c1.environment.add_env("PORT", main_port) %}
+{% if values.browserbox.login_token %}
+  {% do c1.environment.add_env("LOGIN_TOKEN", values.browserbox.login_token) %}
+{% endif %}
+
+{% if values.network.certificate_id %}
+  {% set cert = values.ix_certificates[values.network.certificate_id] %}
+  {% do c1.environment.add_env("BBX_TLS_MODE", "provided") %}
+  {% do c1.configs.add("browserbox-fullchain", cert.certificate, "%s/fullchain.pem" | format(values.consts.certs_path)) %}
+  {% do c1.configs.add("browserbox-privkey", cert.privatekey, "%s/privkey.pem" | format(values.consts.certs_path)) %}
+{% else %}
+  {% do c1.environment.add_env("BBX_TLS_MODE", "external") %}
+{% endif %}
+{% do c1.environment.add_user_envs(values.browserbox.additional_envs) %}
+
+{% for port in [main_port - 2, main_port - 1, main_port, main_port + 1] %}
+  {% do c1.add_port(dict(values.network.web_port, port_number=port), {"container_port": port}) %}
+{% endfor %}
+
+{% do c1.add_storage(values.consts.home_path, values.storage.home) %}
+{% for store in values.storage.additional_storage %}
+  {% do c1.add_storage(store.mount_path, store) %}
+{% endfor %}
+
+{% if values.ci %}
+  {# CI has no license key, and without a valid one BrowserBox stops at its license check.
+     So CI checks what this app sets up (seeded home, shared memory, SYS_NICE, sudo, settings)
+     with the image's own tools, and keeps running instead of starting BrowserBox. #}
+  {% set ci_checks = [
+    "set -euo pipefail",
+    "test -x /usr/local/bin/bbx-container-root",
+    "test -e %s/.config/dosaygo/bbpro/chai/.browserbox-owned-assets-v1" | format(values.consts.home_path),
+    "test \"$(stat -c %%u %s/.config/dosaygo/bbpro)\" = 1000" | format(values.consts.home_path),
+    "test \"$(df -k --output=size /dev/shm | tail -n 1)\" -ge 1000000",
+    "renice -n -5 -p 1 >/dev/null",
+    "runuser -u bbuser -- sudo -n true",
+    "test \"$BBX_TEST_AGREEMENT\" = true",
+    "[[ \"$LICENSE_KEY\" =~ ^[A-Z0-9]{4}(-[A-Z0-9]{4}){7}$ ]]",
+    "test \"$PORT\" = %d" | format(main_port),
+  ] %}
+  {% if values.network.certificate_id %}
+    {% do ci_checks.append("test \"$BBX_TLS_MODE\" = provided") %}
+    {% do ci_checks.append("openssl x509 -noout -in %s/fullchain.pem" | format(values.consts.certs_path)) %}
+    {% do ci_checks.append("test -s %s/privkey.pem" | format(values.consts.certs_path)) %}
+  {% else %}
+    {% do ci_checks.append("test \"$BBX_TLS_MODE\" = external") %}
+  {% endif %}
+  {% do ci_checks.append("echo 'BrowserBox CI checks passed'; touch %s; exec sleep infinity" | format(values.consts.ci_ready_file)) %}
+  {% do c1.set_entrypoint(["/usr/bin/tini", "--", "/bin/bash", "-c", ci_checks | join("; ")]) %}
+  {% do c1.healthcheck.set_custom_test(["CMD", "test", "-f", values.consts.ci_ready_file]) %}
+{% else %}
+  {% do c1.healthcheck.set_custom_test(["CMD", "/usr/sbin/runuser", "-u", "bbuser", "--", "/usr/local/bin/bbx-container-health"]) %}
+  {% do c1.healthcheck.set_interval(10) %}
+  {% do c1.healthcheck.set_timeout(10) %}
+  {% do c1.healthcheck.set_retries(3) %}
+  {% do c1.healthcheck.set_start_period(180) %}
+{% endif %}
+
+{% do tpl.portals.add(values.network.web_port, {"scheme": "https"}) %}
+{% do tpl.notes.set_body(values.consts.notes_body) %}
+
+{% do tpl.notes.declare_risk("host_network") %}
+
+{{ tpl.render() | tojson }}
