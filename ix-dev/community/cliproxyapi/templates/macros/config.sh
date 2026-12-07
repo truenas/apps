@@ -1,37 +1,37 @@
-{% macro config(data_path, api_port) -%}
+{% macro config(values) -%}
 #!/bin/sh
 set -eu
 umask 077
 
-: "${CLIPROXYAPI_CLIENT_KEY:?Set a Client API Key in the TrueNAS app settings.}"
-export CLIPROXYAPI_MANAGEMENT_KEY="${CLIPROXYAPI_MANAGEMENT_KEY:-}"
-if [ "$CLIPROXYAPI_CLIENT_KEY" = "$CLIPROXYAPI_MANAGEMENT_KEY" ]; then
-    echo 'Use different keys for client and management access.' >&2
-    exit 1
+config="{{ values.consts.data_path }}/config.yaml"
+port={{ values.network.web_port.port_number }}
+
+if [ -e "$config" ] && [ "$(yq 'select(documentIndex == 0) | .server.port // .port' "$config")" = "$port" ]; then
+    exit 0
 fi
 
-config="{{ data_path }}/config.yaml"
-if [ -e "$config" ]; then
-    set -- "$config"
-else
-    set -- --null-input
-fi
-
-# Apply form-owned settings atomically and preserve provider settings.
-tmp=$(mktemp "{{ data_path }}/.config.XXXXXX")
+tmp=$(mktemp "{{ values.consts.data_path }}/.config.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
-yq 'with(select(documentIndex == 0);
-    .config-version = 8 |
-    .server.host = "" |
-    .server.port = {{ api_port }} |
-    .server.tls.enable = false |
-    .access.api-keys = [strenv(CLIPROXYAPI_CLIENT_KEY)] |
-    .management.secret-key = strenv(CLIPROXYAPI_MANAGEMENT_KEY) |
-    .management.allow-remote = (strenv(CLIPROXYAPI_MANAGEMENT_KEY) != "") |
-    .management.disable-control-panel = (strenv(CLIPROXYAPI_MANAGEMENT_KEY) == "") |
-    .oauth.auth-dir = "{{ data_path }}/auths" |
-    .oauth.providers.aistudio.ws-auth = true |
-    .plugins.dir = "{{ data_path }}/plugins"
-)' "$@" > "$tmp"
+
+if [ -e "$config" ]; then
+    # The server listener must match the port used by Compose and the health check.
+    yq 'with(select(documentIndex == 0); .server.port = {{ values.network.web_port.port_number }})' "$config" > "$tmp"
+else
+    if [ -z "$CLIPROXYAPI_CLIENT_KEY" ]; then
+        CLIPROXYAPI_CLIENT_KEY=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
+        export CLIPROXYAPI_CLIENT_KEY
+    fi
+
+    yq --null-input '
+        .config-version = 8 |
+        .server.port = {{ values.network.web_port.port_number }} |
+        .access.api-keys = [strenv(CLIPROXYAPI_CLIENT_KEY)] |
+        .management.secret-key = strenv(CLIPROXYAPI_MANAGEMENT_KEY) |
+        .management.allow-remote = (strenv(CLIPROXYAPI_MANAGEMENT_KEY) != "") |
+        .oauth.auth-dir = "{{ values.consts.data_path }}/auths" |
+        .plugins.dir = "{{ values.consts.data_path }}/plugins"
+    ' > "$tmp"
+fi
+
 mv "$tmp" "$config"
 {%- endmacro %}

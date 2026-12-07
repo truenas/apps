@@ -29,23 +29,53 @@ questions:
       type: dict
       attrs:
         - variable: client_api_key
-          label: Client API Key
-          description: Bearer token for clients connecting to the proxy. Use a randomly generated key.
+          label: Initial Client API Key
+          description: Sets a client key when creating config.yaml. Leave empty to generate a key.
           schema:
             type: string
-            private: true
-            required: true
-            valid_chars: "^[A-Za-z0-9._~-]{24,72}$"
-            valid_chars_error: Use 24 to 72 letters, digits, dots, underscores, tildes, or hyphens.
-        - variable: management_key
-          label: Management Key
-          description: Separate key for the Management UI and API. Leave empty to disable management access.
-          schema:
-            type: string
-            private: true
             default: ""
-            valid_chars: "^([A-Za-z0-9._~-]{24,72})?$"
-            valid_chars_error: Leave empty or use 24 to 72 letters, digits, dots, underscores, tildes, or hyphens.
+            private: true
+        - variable: management_key
+          label: Initial Management Key
+          description: Sets a separate key for management access when creating config.yaml. Leave empty to start with management access disabled.
+          schema:
+            type: string
+            default: ""
+            private: true
+        - variable: web_ui_scheme
+          label: Management UI Link
+          description: Select the protocol used by the Management UI shortcut. Configure TLS in config.yaml.
+          schema:
+            type: string
+            default: http
+            enum:
+              - value: http
+                description: HTTP
+              - value: https
+                description: HTTPS
+              - value: ""
+                description: Disabled
+        - variable: additional_envs
+          label: Additional Environment Variables
+          schema:
+            type: list
+            default: []
+            items:
+              - variable: env
+                label: Environment Variable
+                schema:
+                  type: dict
+                  attrs:
+                    - variable: name
+                      label: Name
+                      schema:
+                        type: string
+                        required: true
+                    - variable: value
+                      label: Value
+                      schema:
+                        type: string
+
   - variable: run_as
     label: ""
     group: User and Group Configuration
@@ -75,14 +105,15 @@ questions:
       type: dict
       attrs:
         - variable: web_port
-          label: App Port
+          label: WebUI Port
+          description: Port for the CLIProxyAPI listener, API, and management UI.
           schema:
             type: dict
             attrs:
               - variable: bind_mode
                 label: Port Bind Mode
                 description: |
-                  The port bind mode.</br>
+                  The port bind mode applies when Host Network is disabled.</br>
                   - Publish: The port will be published on the host for external access.</br>
                   - Expose: The port will be exposed for inter-container communication.</br>
                   - None: The port will not be exposed or published.</br>
@@ -108,7 +139,7 @@ questions:
                   required: true
               - variable: host_ips
                 label: Host IPs
-                description: IPs on the host to bind this port
+                description: IPs on the host to publish this port when Host Network is disabled.
                 schema:
                   type: list
                   show_if: [["bind_mode", "=", "published"]]
@@ -121,11 +152,19 @@ questions:
                         required: true
                         $ref:
                           - definitions/node_bind_ip
+        - variable: healthcheck_host
+          label: Health Check Address
+          description: Keep the default for a wildcard listener. If server.host binds to a single IP address, set this to the same address.
+          schema:
+            type: ipaddr
+            default: 127.0.0.1
+            required: true
         - variable: networks
           label: Networks
           description: The docker networks to join
           schema:
             type: list
+            show_if: [["host_network", "=", false]]
             default: []
             items:
               - variable: network
@@ -209,6 +248,14 @@ questions:
                                         schema:
                                           type: int
                                           "null": true
+        - variable: host_network
+          label: Host Network
+          description: |
+            Use the host network for features such as mDNS discovery. CLIProxyAPI controls its listen address in this mode.
+            Docker port bind modes and host IP selections apply only to bridge networking.
+          schema:
+            type: boolean
+            default: false
   - variable: storage
     label: ""
     group: Storage Configuration
@@ -217,7 +264,9 @@ questions:
       attrs:
         - variable: data
           label: CLIProxyAPI Data Storage
-          description: Storage for the configuration, provider credentials, and application state.
+          description: |
+            Storage for the configuration, provider credentials, and application state.
+            Use a private dataset for Host Path and give the selected user and group write access.
           schema:
             type: dict
             attrs:
@@ -272,7 +321,7 @@ questions:
                   attrs:
                     - variable: auto_permissions
                       label: Automatic Permissions
-                      description: Set the dataset directory owner and group to the selected IDs and restrict access to its owner. Use this on a dedicated dataset.
+                      description: Let TrueNAS set ownership on the host path for the selected user and group.
                       schema:
                         type: boolean
                         show_if: [["acl_enable", "=", false]]
@@ -298,6 +347,162 @@ questions:
                         type: hostpath
                         show_if: [["acl_enable", "=", false]]
                         required: true
+        - variable: additional_storage
+          label: Additional Storage
+          schema:
+            type: list
+            default: []
+            items:
+              - variable: storage_entry
+                label: Storage Entry
+                schema:
+                  type: dict
+                  attrs:
+                    - variable: type
+                      label: Type
+                      description: |
+                        ixVolume: Is dataset created automatically by the system.</br>
+                        Host Path: Is a path that already exists on the system.</br>
+                        SMB Share: Is a SMB share that is mounted to as a volume.</br>
+                        NFS Share: Is a NFS share that is mounted to as a volume.
+                      schema:
+                        type: string
+                        required: true
+                        default: "ix_volume"
+                        enum:
+                          - value: "host_path"
+                            description: Host Path (Path that already exists on the system)
+                          - value: "ix_volume"
+                            description: ixVolume (Dataset created automatically by the system)
+                          - value: "cifs"
+                            description: SMB/CIFS Share (Mounts a volume to a SMB share)
+                          - value: "nfs"
+                            description: NFS Share (Mounts a volume to a NFS share)
+                    - variable: read_only
+                      label: Read Only
+                      description: Mount the volume as read only.
+                      schema:
+                        type: boolean
+                        default: false
+                    - variable: mount_path
+                      label: Mount Path
+                      description: The path inside the container to mount the storage.
+                      schema:
+                        type: path
+                        required: true
+                    - variable: host_path_config
+                      label: Host Path Configuration
+                      schema:
+                        type: dict
+                        show_if: [["type", "=", "host_path"]]
+                        attrs:
+                          - variable: acl_enable
+                            label: Enable ACL
+                            description: Enable ACL for the storage.
+                            schema:
+                              type: boolean
+                              default: false
+                          - variable: acl
+                            label: ACL Configuration
+                            schema:
+                              type: dict
+                              show_if: [["acl_enable", "=", true]]
+                              attrs: []
+                              $ref:
+                                - "normalize/acl"
+                          - variable: path
+                            label: Host Path
+                            description: The host path to use for storage.
+                            schema:
+                              type: hostpath
+                              show_if: [["acl_enable", "=", false]]
+                              required: true
+                    - variable: ix_volume_config
+                      label: ixVolume Configuration
+                      description: The configuration for the ixVolume dataset.
+                      schema:
+                        type: dict
+                        show_if: [["type", "=", "ix_volume"]]
+                        $ref:
+                          - "normalize/ix_volume"
+                        attrs:
+                          - variable: acl_enable
+                            label: Enable ACL
+                            description: Enable ACL for the storage.
+                            schema:
+                              type: boolean
+                              default: false
+                          - variable: dataset_name
+                            label: Dataset Name
+                            description: The name of the dataset to use for storage.
+                            schema:
+                              type: string
+                              required: true
+                              default: "storage_entry"
+                          - variable: acl_entries
+                            label: ACL Configuration
+                            schema:
+                              type: dict
+                              show_if: [["acl_enable", "=", true]]
+                              attrs: []
+                              $ref:
+                                - "normalize/acl"
+                    - variable: cifs_config
+                      label: SMB Configuration
+                      description: The configuration for the SMB dataset.
+                      schema:
+                        type: dict
+                        show_if: [["type", "=", "cifs"]]
+                        attrs:
+                          - variable: server
+                            label: Server
+                            description: The server to mount the SMB share.
+                            schema:
+                              type: string
+                              required: true
+                          - variable: path
+                            label: Path
+                            description: The path to mount the SMB share.
+                            schema:
+                              type: string
+                              required: true
+                          - variable: username
+                            label: Username
+                            description: The username to use for the SMB share.
+                            schema:
+                              type: string
+                              required: true
+                          - variable: password
+                            label: Password
+                            description: The password to use for the SMB share.
+                            schema:
+                              type: string
+                              required: true
+                              private: true
+                          - variable: domain
+                            label: Domain
+                            description: The domain to use for the SMB share.
+                            schema:
+                              type: string
+                    - variable: nfs_config
+                      label: NFS Configuration
+                      description: The configuration for the NFS dataset.
+                      schema:
+                        type: dict
+                        show_if: [["type", "=", "nfs"]]
+                        attrs:
+                          - variable: server
+                            label: Server
+                            description: The server to mount the NFS share.
+                            schema:
+                              type: string
+                              required: true
+                          - variable: path
+                            label: Path
+                            description: The path to mount the NFS share.
+                            schema:
+                              type: string
+                              required: true
   - variable: labels
     label: ""
     group: Labels Configuration
