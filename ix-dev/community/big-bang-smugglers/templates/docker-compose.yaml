@@ -18,13 +18,13 @@
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
 {% do c1.set_grace_period(60) %}
-{% do c1.healthcheck.set_test("curl", {"port": values.consts.internal_web_port, "path": "/ready"}) %}
+{% do c1.healthcheck.set_test("curl", {"port": values.network.web_port.port_number, "path": "/ready"}) %}
 {% do c1.healthcheck.set_start_period(45) %}
 
 {% do c1.depends.add_dependency(values.consts.postgres_container_name, "service_healthy") %}
 
 {% do c1.environment.add_env("DATABASE_URL", postgres.get_url("postgres")) %}
-{% do c1.environment.add_env("BBS_HTTP_PORT", values.consts.internal_web_port) %}
+{% do c1.environment.add_env("BBS_HTTP_PORT", values.network.web_port.port_number) %}
 {% do c1.environment.add_env("BBS_TLS", "off") %}
 {% if values.bbs.domain %}
   {% do c1.environment.add_env("BBS_DOMAIN", values.bbs.domain) %}
@@ -34,7 +34,7 @@
 {% endif %}
 {% do c1.environment.add_user_envs(values.bbs.additional_envs) %}
 
-{% do c1.add_port(values.network.web_port, {"container_port": values.consts.internal_web_port}) %}
+{% do c1.add_port(values.network.web_port) %}
 
 {% do c1.add_storage(values.consts.data_path, values.storage.data) %}
 {% do perm_container.add_or_skip_action("data", values.storage.data, perms_config) %}
@@ -53,7 +53,5 @@
 {% do tpl.portals.add(values.network.web_port) %}
 {% do tpl.portals.add(values.network.web_port, {"name": "Admin Console", "path": "/admin/"}) %}
 {% do tpl.portals.add(values.network.web_port, {"name": "Sysop Manual", "path": "/docs/"}) %}
-
-{% do tpl.notes.add_info("After installation, open the Web UI and register the first account to claim server ownership. The first registered account automatically receives owner permissions for the Admin Console (/admin/). Open the Sysop Manual (/docs/) for full operator documentation.") %}
 
 {{ tpl.render() | tojson }}
