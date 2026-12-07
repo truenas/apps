@@ -4,16 +4,19 @@
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perm_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
-{% do c1.environment.remove_auto_env("PUID") %}
-{% do c1.environment.remove_auto_env("PGID") %}
+{% set config_path = "%s/config"|format(values.consts.root_app_dir) %}
+{% set cache_path = "%s/cache"|format(values.consts.root_app_dir) %}
+{% set plugins_path = "%s/plugins"|format(values.consts.root_app_dir) %}
+{% set imports_path = "%s/imports"|format(values.consts.root_app_dir) %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
-{# The image's own check: it reads PORT, and a first start may run migrations for a while #}
 {% do c1.healthcheck.set_custom_test(["CMD", "droppedneedle", "--health-check"]) %}
 {% do c1.healthcheck.set_start_period(600) %}
-{% do c1.healthcheck.set_start_interval(5) %}
 
 {% do c1.environment.add_env("PORT", values.network.web_port.port_number) %}
+{% do c1.environment.add_env("ROOT_APP_DIR", values.consts.root_app_dir) %}
+{% do c1.environment.add_env("CONFIG_DIR", config_path) %}
+{% do c1.environment.add_env("CACHE_DIR", cache_path) %}
 {% if values.droppedneedle.slskd_downloads_path %}
   {% do c1.environment.add_env("SLSKD_DOWNLOADS_PATH", values.droppedneedle.slskd_downloads_path) %}
 {% endif %}
@@ -21,16 +24,19 @@
 
 {% do c1.add_port(values.network.web_port) %}
 
-{% do c1.add_storage(values.consts.config_path, values.storage.config) %}
+{% do c1.add_storage(config_path, values.storage.config) %}
 {% do perm_container.add_or_skip_action("config", values.storage.config, perm_config) %}
 
-{% do c1.add_storage(values.consts.cache_path, values.storage.cache) %}
+{% do c1.add_storage(cache_path, values.storage.cache) %}
 {% do perm_container.add_or_skip_action("cache", values.storage.cache, perm_config) %}
 
-{% do c1.add_storage(values.consts.plugins_path, values.storage.plugins) %}
+{% do c1.add_storage(plugins_path, values.storage.plugins) %}
 {% do perm_container.add_or_skip_action("plugins", values.storage.plugins, perm_config) %}
 
-{% do c1.add_storage(values.consts.media_path, values.storage.media) %}
+{% do c1.add_storage(imports_path, values.storage.imports) %}
+{% do perm_container.add_or_skip_action("imports", values.storage.imports, perm_config) %}
+
+{% do c1.add_storage("/data", values.storage.media) %}
 {% do perm_container.add_or_skip_action("media", values.storage.media, perm_config) %}
 
 {% for store in values.storage.additional_storage %}
@@ -44,7 +50,6 @@
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
-{% do tpl.notes.set_body(values.consts.notes_body) %}
 
 {% do tpl.notes.declare_risk("host_network") %}
 
