@@ -6,7 +6,8 @@
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
 {% do c1.set_read_only(true) %}
-{% do c1.healthcheck.use_built_in() %}
+{% do c1.healthcheck.set_test("http", {"port": values.network.web_port.port_number, "path": "/api/v1/health"}) %}
+{% do c1.set_command(["uvicorn", "server.app:app", "--host", "0.0.0.0", "--port", values.network.web_port.port_number, "--no-proxy-headers", "--no-access-log"]) %}
 
 {% do c1.environment.add_env("BOOKFETCH_DATA_DIR", values.consts.data_path) %}
 {% do c1.environment.add_env("BOOKFETCH_YANDEX_ENABLED", "1" if values.bookfetch.yandex_enabled else "0") %}
@@ -24,7 +25,7 @@
 
 {% do c1.environment.add_user_envs(values.bookfetch.additional_envs) %}
 
-{% do c1.add_port(values.network.web_port, {"container_port": 8788}) %}
+{% do c1.add_port(values.network.web_port) %}
 
 {% do c1.add_storage("/tmp", {"type": "tmpfs", "tmpfs_config": {"size": 32, "mode": "0770", "uid": values.run_as.user, "gid": values.run_as.group, "exec": false}}) %}
 
