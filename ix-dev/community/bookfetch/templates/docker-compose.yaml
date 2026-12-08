@@ -11,16 +11,11 @@
 {% do c1.set_command(["uvicorn", "server.app:app", "--host", "0.0.0.0", "--port", values.network.web_port.port_number, "--no-proxy-headers", "--no-access-log"]) %}
 
 {% do c1.environment.add_env("BOOKFETCH_DATA_DIR", values.consts.data_path) %}
-{% do c1.environment.add_env("BOOKFETCH_YANDEX_ENABLED", "1" if values.bookfetch.yandex_enabled else "0") %}
-{% if values.bookfetch.yandex_enabled %}
-  {% do c1.environment.add_env("BOOKFETCH_OAUTH_CLIENT_ID", values.bookfetch.oauth_client_id) %}
-  {% do c1.environment.add_env("BOOKFETCH_OAUTH_CLIENT_SECRET", values.bookfetch.oauth_client_secret) %}
-  {% do c1.environment.add_env("BOOKFETCH_OAUTH_CALLBACK_URL", values.bookfetch.oauth_callback_url) %}
-{% else %}
-  {% do c1.environment.add_env("BOOKFETCH_OAUTH_CLIENT_ID", "") %}
-  {% do c1.environment.add_env("BOOKFETCH_OAUTH_CLIENT_SECRET", "") %}
-  {% do c1.environment.add_env("BOOKFETCH_OAUTH_CALLBACK_URL", "") %}
-{% endif %}
+{% set yandex = values.bookfetch.yandex %}
+{% do c1.environment.add_env("BOOKFETCH_YANDEX_ENABLED", "1" if yandex.enabled else "0") %}
+{% do c1.environment.add_env("BOOKFETCH_OAUTH_CLIENT_ID", yandex.oauth_client_id if yandex.enabled else "") %}
+{% do c1.environment.add_env("BOOKFETCH_OAUTH_CLIENT_SECRET", yandex.oauth_client_secret if yandex.enabled else "") %}
+{% do c1.environment.add_env("BOOKFETCH_OAUTH_CALLBACK_URL", yandex.oauth_callback_url if yandex.enabled else "") %}
 {% do c1.environment.add_env("BOOKFETCH_EXPORT_ENABLED", "1" if values.bookfetch.export_enabled else "0") %}
 {% do c1.environment.add_env("BOOKFETCH_SECURE_COOKIE", "1" if values.bookfetch.secure_cookie else "0") %}
 
@@ -50,5 +45,7 @@
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
+
+{% do tpl.notes.declare_risk("host_network") %}
 
 {{ tpl.render() | tojson }}
