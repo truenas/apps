@@ -1,21 +1,11 @@
 {% set tpl = ix_lib.base.render.Render(values) %}
 
-{% if not values.browserbox.accept_agreement %}
-  {% do tpl.funcs.fail("Accept the BrowserBox license terms to install BrowserBox.") %}
-{% endif %}
-
-{# BrowserBox serves four ports: audio (port - 2), documents (port - 1), main (port) and DevTools (port + 1).
-   The page connects back to the same port numbers, so each one is published on the same host and container port. #}
-{% set main_port = values.network.web_port.port_number %}
-{% if main_port < 4026 or main_port > 65532 %}
-  {% do tpl.funcs.fail("WebUI Port must be between 4026 and 65532, BrowserBox also uses the two ports below it and the one above it.") %}
-{% endif %}
-
 {% set c1 = tpl.add_container(values.consts.browserbox_container_name, "image") %}
 
 {# The image starts as root, admits the mounted files, then drops to its own bbuser (uid 1000),
    which uses sudo inside the container. So keep Docker's default capabilities and allow setuid.
    SYS_NICE lets BrowserBox raise the priority of its streaming processes. #}
+{% do c1.set_user(values.consts.run_as_user, values.consts.run_as_group) %}
 {% do c1.remove_security_opt("no-new-privileges") %}
 {% do c1.add_caps([
   "AUDIT_WRITE",
@@ -35,44 +25,41 @@
   "SYS_NICE",
 ]) %}
 {% do c1.set_shm_size_mb(1024) %}
-{% do c1.set_grace_period(300) %}
+{% do c1.set_grace_period(60) %}
 
 {% do c1.environment.add_env("LICENSE_KEY", values.browserbox.license_key) %}
-{% do c1.environment.add_env("BBX_TEST_AGREEMENT", "true") %}
+{% do c1.environment.add_env("BBX_TEST_AGREEMENT", values.browserbox.accept_agreement) %}
 {% do c1.environment.add_env("BBX_HOSTNAME", values.browserbox.hostname) %}
-{% do c1.environment.add_env("PORT", main_port) %}
+{% do c1.environment.add_env("PORT", values.network.web_port.port_number) %}
 {% if values.browserbox.login_token %}
   {% do c1.environment.add_env("LOGIN_TOKEN", values.browserbox.login_token) %}
 {% endif %}
 
 {% if values.network.certificate_id %}
-  {% set cert = values.ix_certificates[values.network.certificate_id] %}
   {% do c1.environment.add_env("BBX_TLS_MODE", "provided") %}
-  {% do c1.configs.add("browserbox-fullchain", cert.certificate, "%s/fullchain.pem" | format(values.consts.certs_path)) %}
-  {% do c1.configs.add("browserbox-privkey", cert.privatekey, "%s/privkey.pem" | format(values.consts.certs_path)) %}
+
+  {% set cert = values.ix_certificates[values.network.certificate_id] %}
+  {% do c1.configs.add("private", cert.privatekey, values.consts.ssl_key_path) %}
+  {% do c1.configs.add("public", cert.certificate, values.consts.ssl_cert_path) %}
 {% else %}
   {% do c1.environment.add_env("BBX_TLS_MODE", "external") %}
 {% endif %}
 {% do c1.environment.add_user_envs(values.browserbox.additional_envs) %}
 
-{% for port in [main_port - 2, main_port - 1, main_port, main_port + 1] %}
-  {% do c1.add_port(dict(values.network.web_port, port_number=port), {"container_port": port}) %}
-{% endfor %}
+{% do c1.add_port(values.network.web_port) %}
+{# The BrowserBox page finds audio, documents and DevTools at fixed offsets from the WebUI port #}
+{% do c1.add_port(dict(values.network.web_port, **{"port_number": values.network.web_port.port_number - 2})) %}
+{% do c1.add_port(dict(values.network.web_port, **{"port_number": values.network.web_port.port_number - 1})) %}
+{% do c1.add_port(dict(values.network.web_port, **{"port_number": values.network.web_port.port_number + 1})) %}
 
-{% do c1.add_storage(values.consts.home_path, values.storage.home) %}
+{% do c1.add_storage(values.consts.data_path, values.storage.data) %}
 {% for store in values.storage.additional_storage %}
   {% do c1.add_storage(store.mount_path, store) %}
 {% endfor %}
 
-{% if values.ci %}
-  {# CI has no license key, and BrowserBox stops at its license check without one. #}
-  {% do c1.set_entrypoint(["/usr/bin/tini", "--", "sleep", "infinity"]) %}
-  {% do c1.healthcheck.disable() %}
-{% else %}
-  {% do c1.healthcheck.use_built_in() %}
-{% endif %}
+{% do c1.healthcheck.use_built_in() %}
 
-{% do tpl.portals.add(values.network.web_port, {"scheme": "https"}) %}
+{% do tpl.portals.add(values.network.web_port, {"scheme": "https" if values.network.certificate_id else "http"}) %}
 {% do tpl.notes.set_body(values.consts.notes_body) %}
 
 {% do tpl.notes.declare_risk("host_network") %}
