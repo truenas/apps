@@ -1,16 +1,16 @@
 groups:
   - name: CLIProxyAPI Configuration
     description: Configure CLIProxyAPI
-  - name: User and Group Configuration
-    description: Configure User and Group for CLIProxyAPI
   - name: Network Configuration
     description: Configure Network for CLIProxyAPI
   - name: Storage Configuration
     description: Configure Storage for CLIProxyAPI
-  - name: Labels Configuration
-    description: Configure Labels for CLIProxyAPI
+  - name: User and Group Configuration
+    description: Configure User and Group for CLIProxyAPI
   - name: Resources Configuration
     description: Configure Resources for CLIProxyAPI
+  - name: Labels Configuration
+    description: Configure Labels for CLIProxyAPI
 
 questions:
   - variable: TZ
@@ -22,6 +22,7 @@ questions:
       required: true
       $ref:
         - definitions/timezone
+
   - variable: cliproxyapi
     label: ""
     group: CLIProxyAPI Configuration
@@ -30,23 +31,13 @@ questions:
       attrs:
         - variable: enable_initial_management
           label: Enable Remote Management on First Install
-          description: When creating config.yaml, generate a separate management key in /data/initial-management-key.txt. For an existing config, manage access and rotate keys in CLIProxyAPI.
+          description: |
+            When setup creates a new config.yaml, this option enables remote management and saves the key in /data/initial-management-key.txt.
+            For an existing config, edit management.allow-remote and management.secret-key in /data/config.yaml. If you already have management access, you can use the management UI.
           schema:
             type: boolean
             default: false
-        - variable: web_ui_scheme
-          label: Web UI Shortcut Protocol
-          description: Match the HTTP or HTTPS endpoint reachable from your browser. Configure TLS and management access in CLIProxyAPI.
-          schema:
-            type: string
-            default: http
-            enum:
-              - value: http
-                description: HTTP
-              - value: https
-                description: HTTPS
-              - value: ""
-                description: Disabled
+            immutable: true
         - variable: additional_envs
           label: Additional Environment Variables
           schema:
@@ -68,49 +59,40 @@ questions:
                       schema:
                         type: string
 
-  - variable: run_as
-    label: ""
-    group: User and Group Configuration
-    schema:
-      type: dict
-      attrs:
-        - variable: user
-          label: User ID
-          description: User ID for the CLIProxyAPI process and its files.
-          schema:
-            type: int
-            min: 568
-            default: 568
-            required: true
-        - variable: group
-          label: Group ID
-          description: Group ID for the CLIProxyAPI process and its files.
-          schema:
-            type: int
-            min: 568
-            default: 568
-            required: true
   - variable: network
     label: ""
     group: Network Configuration
     schema:
       type: dict
       attrs:
+        - variable: host_network
+          label: Host Network
+          description: |
+            Use the NAS network directly for features such as mDNS discovery. CLIProxyAPI uses the listen address in config.yaml.
+            Port publishing and host IP selection apply only in bridge mode.
+          schema:
+            type: boolean
+            default: false
         - variable: web_port
-          label: API and Management Port
-          description: Change the listener port here. TrueNAS applies it to config.yaml on deployment and checks that the running gateway listens on this port.
+          label: Published Port
+          description: In Publish mode, Docker forwards traffic from this NAS port to the CLIProxyAPI listener.
           schema:
             type: dict
+            show_if: [["host_network", "=", false]]
             attrs:
+              - variable: port_number
+                label: Port Number
+                schema:
+                  type: int
+                  default: 30652
+                  min: 1
+                  max: 65535
+                  required: true
               - variable: bind_mode
                 label: Port Bind Mode
                 description: |
-                  The port bind mode applies when Host Network is disabled.</br>
-                  - Publish: The port will be published on the host for external access.</br>
-                  - Expose: The port will be exposed for inter-container communication.</br>
-                  - None: The port will not be exposed or published.</br>
-                  Note: If the Dockerfile defines an EXPOSE directive,
-                  the port will still be exposed for inter-container communication regardless of this setting.
+                  Publish makes the port available on the NAS. Expose makes it available to other containers.
+                  None skips port publishing and exposure in Compose. Ports exposed by the image remain available to other containers.
                 schema:
                   type: string
                   default: "published"
@@ -121,17 +103,9 @@ questions:
                       description: Expose port for inter-container communication
                     - value: ""
                       description: None
-              - variable: port_number
-                label: Port Number
-                schema:
-                  type: int
-                  default: 30652
-                  min: 1
-                  max: 65535
-                  required: true
               - variable: host_ips
                 label: Host IPs
-                description: IPs on the host to publish this port when Host Network is disabled.
+                description: NAS IP addresses on which Docker should publish this port.
                 schema:
                   type: list
                   show_if: [["bind_mode", "=", "published"]]
@@ -144,9 +118,26 @@ questions:
                         required: true
                         $ref:
                           - definitions/node_bind_ip
+        - variable: cpa_port
+          label: CLIProxyAPI Listener Port
+          description: |
+            A new config.yaml uses this port (default 8317). If you already have a config.yaml, enter its listener port here.
+            Docker forwards traffic to this port in bridge mode. In host network mode, the Web UI button uses this port directly.
+          schema:
+            type: int
+            required: true
+            default: 8317
+            min: 1
+            max: 65535
+        - variable: use_https_for_web_ui
+          label: Use HTTPS for Web UI
+          description: Select this if your browser uses HTTPS to reach /management.html. Configure TLS and management access in CLIProxyAPI.
+          schema:
+            type: boolean
+            default: false
         - variable: networks
           label: Networks
-          description: The docker networks to join
+          description: Select the Docker networks the app should join.
           schema:
             type: list
             show_if: [["host_network", "=", false]]
@@ -160,8 +151,7 @@ questions:
                     - variable: name
                       label: Name
                       description: |
-                        The name of the network to join.</br>
-                        The network must already exist.
+                        Name of an existing Docker network.
                       schema:
                         type: string
                         default: ""
@@ -233,14 +223,7 @@ questions:
                                         schema:
                                           type: int
                                           "null": true
-        - variable: host_network
-          label: Host Network
-          description: |
-            Use the host network for features such as mDNS discovery. CLIProxyAPI controls its listen address in this mode.
-            Docker port bind modes and host IP selections apply only to bridge networking.
-          schema:
-            type: boolean
-            default: false
+
   - variable: storage
     label: ""
     group: Storage Configuration
@@ -250,17 +233,15 @@ questions:
         - variable: data
           label: CLIProxyAPI Data Storage
           description: |
-            Storage for the configuration, provider credentials, and application state.
-            A new config.yaml gets a generated client key. Existing configurations keep their keys.
-            Use a private dataset for Host Path and give the selected user and group write access.
+            Stores config.yaml, provider credentials, and application state. Setup generates a client key only when it creates config.yaml.
+            If you choose Host Path, use a private dataset and grant write access to the app's user and group.
           schema:
             type: dict
             attrs:
               - variable: type
                 label: Type
                 description: |
-                  ixVolume: Is dataset created automatically by the system.</br>
-                  Host Path: Is a path that already exists on the system.
+                  Choose ixVolume to let TrueNAS create a dataset, or Host Path to use an existing path on the NAS.
                 schema:
                   type: string
                   required: true
@@ -287,7 +268,7 @@ questions:
                         default: false
                     - variable: dataset_name
                       label: Dataset Name
-                      description: The name of the dataset to use for storage.
+                      description: Name of the dataset for this volume.
                       schema:
                         type: string
                         required: true
@@ -305,19 +286,19 @@ questions:
                   type: dict
                   show_if: [["type", "=", "host_path"]]
                   attrs:
-                    - variable: auto_permissions
-                      label: Automatic Permissions
-                      description: Let TrueNAS set ownership on the host path for the selected user and group.
-                      schema:
-                        type: boolean
-                        show_if: [["acl_enable", "=", false]]
-                        default: false
                     - variable: acl_enable
                       label: Enable ACL
                       description: Enable ACL for the storage.
                       schema:
                         type: boolean
                         default: false
+                    - variable: path
+                      label: Host Path
+                      description: The host path to use for storage.
+                      schema:
+                        type: hostpath
+                        show_if: [["acl_enable", "=", false]]
+                        required: true
                     - variable: acl
                       label: ACL Configuration
                       schema:
@@ -326,15 +307,16 @@ questions:
                         attrs: []
                         $ref:
                           - "normalize/acl"
-                    - variable: path
-                      label: Host Path
-                      description: The host path to use for storage.
+                    - variable: auto_permissions
+                      label: Automatic Permissions
+                      description: Let TrueNAS set ownership on the host path for the selected user and group.
                       schema:
-                        type: hostpath
+                        type: boolean
                         show_if: [["acl_enable", "=", false]]
-                        required: true
+                        default: false
         - variable: additional_storage
           label: Additional Storage
+          description: Add a separate mount for files such as credentials (/data/auths), logs (/data/logs), or plugins (/data/plugins). By default, these directories share the main data volume.
           schema:
             type: list
             default: []
@@ -347,10 +329,8 @@ questions:
                     - variable: type
                       label: Type
                       description: |
-                        ixVolume: Is dataset created automatically by the system.</br>
-                        Host Path: Is a path that already exists on the system.</br>
-                        SMB Share: Is a SMB share that is mounted to as a volume.</br>
-                        NFS Share: Is a NFS share that is mounted to as a volume.
+                        Choose ixVolume to create a dataset or Host Path to use an existing path on the NAS.
+                        To mount a network share, choose SMB or NFS.
                       schema:
                         type: string
                         required: true
@@ -364,18 +344,42 @@ questions:
                             description: SMB/CIFS Share (Mounts a volume to a SMB share)
                           - value: "nfs"
                             description: NFS Share (Mounts a volume to a NFS share)
-                    - variable: read_only
-                      label: Read Only
-                      description: Mount the volume as read only.
-                      schema:
-                        type: boolean
-                        default: false
                     - variable: mount_path
                       label: Mount Path
-                      description: The path inside the container to mount the storage.
+                      description: Where this volume appears inside the container.
                       schema:
                         type: path
                         required: true
+                    - variable: ix_volume_config
+                      label: ixVolume Configuration
+                      description: The configuration for the ixVolume dataset.
+                      schema:
+                        type: dict
+                        show_if: [["type", "=", "ix_volume"]]
+                        $ref:
+                          - "normalize/ix_volume"
+                        attrs:
+                          - variable: dataset_name
+                            label: Dataset Name
+                            description: Name of the dataset for this volume.
+                            schema:
+                              type: string
+                              required: true
+                              default: "storage_entry"
+                          - variable: acl_enable
+                            label: Enable ACL
+                            description: Enable ACL for the storage.
+                            schema:
+                              type: boolean
+                              default: false
+                          - variable: acl_entries
+                            label: ACL Configuration
+                            schema:
+                              type: dict
+                              show_if: [["acl_enable", "=", true]]
+                              attrs: []
+                              $ref:
+                                - "normalize/acl"
                     - variable: host_path_config
                       label: Host Path Configuration
                       schema:
@@ -388,14 +392,6 @@ questions:
                             schema:
                               type: boolean
                               default: false
-                          - variable: acl
-                            label: ACL Configuration
-                            schema:
-                              type: dict
-                              show_if: [["acl_enable", "=", true]]
-                              attrs: []
-                              $ref:
-                                - "normalize/acl"
                           - variable: path
                             label: Host Path
                             description: The host path to use for storage.
@@ -403,29 +399,7 @@ questions:
                               type: hostpath
                               show_if: [["acl_enable", "=", false]]
                               required: true
-                    - variable: ix_volume_config
-                      label: ixVolume Configuration
-                      description: The configuration for the ixVolume dataset.
-                      schema:
-                        type: dict
-                        show_if: [["type", "=", "ix_volume"]]
-                        $ref:
-                          - "normalize/ix_volume"
-                        attrs:
-                          - variable: acl_enable
-                            label: Enable ACL
-                            description: Enable ACL for the storage.
-                            schema:
-                              type: boolean
-                              default: false
-                          - variable: dataset_name
-                            label: Dataset Name
-                            description: The name of the dataset to use for storage.
-                            schema:
-                              type: string
-                              required: true
-                              default: "storage_entry"
-                          - variable: acl_entries
+                          - variable: acl
                             label: ACL Configuration
                             schema:
                               type: dict
@@ -442,13 +416,13 @@ questions:
                         attrs:
                           - variable: server
                             label: Server
-                            description: The server to mount the SMB share.
+                            description: Hostname or IP address of the SMB server.
                             schema:
                               type: string
                               required: true
                           - variable: path
                             label: Path
-                            description: The path to mount the SMB share.
+                            description: Path to the share on the SMB server.
                             schema:
                               type: string
                               required: true
@@ -479,16 +453,72 @@ questions:
                         attrs:
                           - variable: server
                             label: Server
-                            description: The server to mount the NFS share.
+                            description: Hostname or IP address of the NFS server.
                             schema:
                               type: string
                               required: true
                           - variable: path
                             label: Path
-                            description: The path to mount the NFS share.
+                            description: Export path on the NFS server.
                             schema:
                               type: string
                               required: true
+                    - variable: read_only
+                      label: Read Only
+                      description: Mount the volume as read only.
+                      schema:
+                        type: boolean
+                        default: false
+
+  - variable: run_as
+    label: ""
+    group: User and Group Configuration
+    schema:
+      type: dict
+      attrs:
+        - variable: user
+          label: User ID
+          description: User ID for the CLIProxyAPI process and its files.
+          schema:
+            type: int
+            min: 568
+            default: 568
+            required: true
+        - variable: group
+          label: Group ID
+          description: Group ID for the CLIProxyAPI process and its files.
+          schema:
+            type: int
+            min: 568
+            default: 568
+            required: true
+
+  - variable: resources
+    label: ""
+    group: Resources Configuration
+    schema:
+      type: dict
+      attrs:
+        - variable: limits
+          label: Limits
+          schema:
+            type: dict
+            attrs:
+              - variable: cpus
+                label: CPUs
+                description: Maximum number of CPUs CLIProxyAPI can use.
+                schema:
+                  type: int
+                  default: 2
+                  required: true
+              - variable: memory
+                label: Memory (in MB)
+                description: Memory limit for CLIProxyAPI.
+                schema:
+                  type: int
+                  default: 1024
+                  required: true
+
   - variable: labels
     label: ""
     group: Labels Configuration
@@ -513,7 +543,7 @@ questions:
                   required: true
               - variable: containers
                 label: Containers
-                description: Containers where the label should be applied
+                description: Select the containers that should receive this label.
                 schema:
                   type: list
                   items:
@@ -525,28 +555,3 @@ questions:
                         enum:
                           - value: cliproxyapi
                             description: cliproxyapi
-  - variable: resources
-    label: ""
-    group: Resources Configuration
-    schema:
-      type: dict
-      attrs:
-        - variable: limits
-          label: Limits
-          schema:
-            type: dict
-            attrs:
-              - variable: cpus
-                label: CPUs
-                description: CPUs limit for CLIProxyAPI.
-                schema:
-                  type: int
-                  default: 2
-                  required: true
-              - variable: memory
-                label: Memory (in MB)
-                description: Memory limit for CLIProxyAPI.
-                schema:
-                  type: int
-                  default: 1024
-                  required: true

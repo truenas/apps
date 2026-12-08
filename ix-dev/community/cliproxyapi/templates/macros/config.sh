@@ -3,47 +3,44 @@
 set -eu
 umask 077
 
-config="{{ values.consts.data_path }}/config.yaml"
-port={{ values.network.web_port.port_number }}
-
-if [ -s "$config" ] && [ "$(yq 'select(documentIndex == 0) | .server.port // .port' "$config")" = "$port" ]; then
+data_dir="{{ values.consts.data_path }}"
+config="$data_dir/config.yaml"
+if [ -e "$config" ] || [ -L "$config" ]; then
     exit 0
 fi
 
-# Publish only a complete config. Keeping the temporary file on the dataset makes the rename atomic.
-tmp=$(mktemp "{{ values.consts.data_path }}/.config.XXXXXX")
+# Only publish a complete first-install config containing its generated credentials.
+tmp=$(mktemp "$data_dir/.config.XXXXXX")
 key_tmp=""
 trap 'rm -f "$tmp"; if [ -n "$key_tmp" ]; then rm -f "$key_tmp"; fi' EXIT
+client_key=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
+{% if values.cliproxyapi.enable_initial_management %}
+management_key=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
+{% endif %}
 
-if [ -s "$config" ]; then
-    # The server listener must match the port used by Compose and the health check.
-    yq 'with(select(documentIndex == 0); .server.port = {{ values.network.web_port.port_number }})' "$config" > "$tmp"
-else
-    CLIPROXYAPI_CLIENT_KEY=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
-    {% if values.cliproxyapi.enable_initial_management %}
-    CLIPROXYAPI_MANAGEMENT_KEY=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
-    {% else %}
-    CLIPROXYAPI_MANAGEMENT_KEY=""
-    {% endif %}
-    export CLIPROXYAPI_CLIENT_KEY CLIPROXYAPI_MANAGEMENT_KEY
+cat > "$tmp" <<EOF
+config-version: 8
+server:
+  port: {{ values.network.cpa_port }}
+access:
+  api-keys:
+    - "$client_key"
+{% if values.cliproxyapi.enable_initial_management %}
+management:
+  secret-key: "$management_key"
+  allow-remote: true
+{% endif %}
+oauth:
+  auth-dir: "$data_dir/auths"
+plugins:
+  dir: "$data_dir/plugins"
+EOF
 
-    yq --null-input '
-        .config-version = 8 |
-        .server.port = {{ values.network.web_port.port_number }} |
-        .access.api-keys = [strenv(CLIPROXYAPI_CLIENT_KEY)] |
-        .management.secret-key = strenv(CLIPROXYAPI_MANAGEMENT_KEY) |
-        .management.allow-remote = (strenv(CLIPROXYAPI_MANAGEMENT_KEY) != "") |
-        .oauth.auth-dir = "{{ values.consts.data_path }}/auths" |
-        .plugins.dir = "{{ values.consts.data_path }}/plugins"
-    ' > "$tmp"
-
-    {% if values.cliproxyapi.enable_initial_management %}
-    # Make the first-login key retrievable before activating the config that requires it.
-    key_tmp=$(mktemp "{{ values.consts.data_path }}/.management-key.XXXXXX")
-    printf '%s\n' "$CLIPROXYAPI_MANAGEMENT_KEY" > "$key_tmp"
-    mv -T "$key_tmp" "{{ values.consts.data_path }}/initial-management-key.txt"
-    {% endif %}
-fi
-
-mv "$tmp" "$config"
+{% if values.cliproxyapi.enable_initial_management %}
+# Make the first-login key retrievable before activating the config that requires it.
+key_tmp=$(mktemp "$data_dir/.management-key.XXXXXX")
+printf '%s\n' "$management_key" > "$key_tmp"
+mv -T "$key_tmp" "$data_dir/initial-management-key.txt"
+{% endif %}
+mv -T "$tmp" "$config"
 {%- endmacro %}

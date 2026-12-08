@@ -18,13 +18,18 @@
 {% do c1.set_entrypoint(["/bin/sh", "-c", "umask 077 && exec \"$@\"", "--"]) %}
 {% do c1.set_command(["/CLIProxyAPI/CLIProxyAPI", "-config", "%s/config.yaml" | format(values.consts.data_path)]) %}
 {% do c1.depends.add_dependency(values.consts.config_container_name, "service_completed_successfully") %}
-{% do c1.healthcheck.set_custom_test(["CMD", "sh", "-ec", values.consts.listener_check, "--", values.network.web_port.port_number | string]) %}
+{% do c1.healthcheck.set_test("pidof", {"process": "CLIProxyAPI"}) %}
 
 {% do c1.environment.add_env("HOME", values.consts.data_path) %}
 {% do c1.environment.add_env("WRITABLE_PATH", values.consts.data_path) %}
 {% do c1.environment.add_user_envs(values.cliproxyapi.additional_envs) %}
 
-{% do c1.add_port(values.network.web_port) %}
+{% if values.network.host_network %}
+  {% set portal_port = {"bind_mode": "published", "port_number": values.network.cpa_port} %}
+{% else %}
+  {% set portal_port = values.network.web_port %}
+  {% do c1.add_port(portal_port, {"container_port": values.network.cpa_port}) %}
+{% endif %}
 {% do c1.add_storage(values.consts.data_path, values.storage.data) %}
 {% do c1.add_storage("/tmp", {"type": "tmpfs"}) %}
 {% do config.add_storage(values.consts.data_path, values.storage.data) %}
@@ -41,13 +46,8 @@
   {% do config.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
-{% if values.cliproxyapi.web_ui_scheme %}
-  {% set portal_port = values.network.web_port %}
-  {% if values.network.host_network %}
-    {% set portal_port = {"bind_mode": "published", "port_number": values.network.web_port.port_number} %}
-  {% endif %}
-  {% do tpl.portals.add(portal_port, {"scheme": values.cliproxyapi.web_ui_scheme, "path": "/management.html"}) %}
-{% endif %}
+{% set scheme = "https" if values.network.use_https_for_web_ui else "http" %}
+{% do tpl.portals.add(portal_port, {"scheme": scheme, "path": "/management.html"}) %}
 {% do tpl.notes.set_body(values.consts.notes_body) %}
 {% do tpl.notes.declare_risk("host_network") %}
 
