@@ -16,9 +16,9 @@ lib_version_hash is left alone, so a library changed without updating it still f
 # ///
 
 import argparse
+from pathlib import Path
 import shutil
 import sys
-from pathlib import Path
 
 from common import APP_LIBRARY_SOURCE_DIR, APP_METADATA_FILE, APPS_ROOT_DIR, LIBRARY_DIR, read_yaml
 
