@@ -21,7 +21,7 @@ management_key=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
 cat > "$tmp" <<EOF
 config-version: 8
 server:
-  port: {{ values.network.cpa_port }}
+  port: {{ values.consts.internal_web_port }}
 access:
   api-keys:
     - "$client_key"
