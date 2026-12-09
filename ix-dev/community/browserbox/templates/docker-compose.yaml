@@ -2,10 +2,7 @@
 
 {% set c1 = tpl.add_container(values.consts.browserbox_container_name, "image") %}
 
-{# The image starts as root, admits the mounted files, then drops to its own bbuser (uid 1000),
-   which uses sudo inside the container. So keep Docker's default capabilities and allow setuid.
-   SYS_NICE lets BrowserBox raise the priority of its streaming processes. #}
-{% do c1.set_user(values.consts.run_as_user, values.consts.run_as_group) %}
+{% do c1.set_user(0, 0) %}
 {% do c1.remove_security_opt("no-new-privileges") %}
 {% do c1.add_caps([
   "AUDIT_WRITE",
@@ -35,15 +32,13 @@
   {% do c1.environment.add_env("LOGIN_TOKEN", values.browserbox.login_token) %}
 {% endif %}
 
+{% do c1.environment.add_env("BBX_TLS_MODE", "provided" if values.network.certificate_id else "external") %}
 {% if values.network.certificate_id %}
-  {% do c1.environment.add_env("BBX_TLS_MODE", "provided") %}
-
   {% set cert = values.ix_certificates[values.network.certificate_id] %}
   {% do c1.configs.add("private", cert.privatekey, values.consts.ssl_key_path) %}
   {% do c1.configs.add("public", cert.certificate, values.consts.ssl_cert_path) %}
-{% else %}
-  {% do c1.environment.add_env("BBX_TLS_MODE", "external") %}
 {% endif %}
+
 {% do c1.environment.add_user_envs(values.browserbox.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}
