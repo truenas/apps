@@ -1,0 +1,64 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+
+{% if values.network.web_port.port_number < 4024 or values.network.web_port.port_number > 65533 %}
+  {% do tpl.funcs.fail("WebUI Port must be between 4024 and 65533, got %s." |format(values.network.web_port.port_number)) %}
+{% endif %}
+
+{% set c1 = tpl.add_container(values.consts.browserbox_container_name, "image") %}
+
+{% do c1.set_user(0, 0) %}
+{% do c1.remove_security_opt("no-new-privileges") %}
+{% do c1.add_caps([
+  "AUDIT_WRITE",
+  "CHOWN",
+  "DAC_OVERRIDE",
+  "FOWNER",
+  "FSETID",
+  "KILL",
+  "MKNOD",
+  "NET_BIND_SERVICE",
+  "NET_RAW",
+  "SETFCAP",
+  "SETGID",
+  "SETPCAP",
+  "SETUID",
+  "SYS_CHROOT",
+  "SYS_NICE",
+]) %}
+{% do c1.set_shm_size_mb(1024) %}
+{% do c1.set_grace_period(60) %}
+
+{% do c1.environment.add_env("LICENSE_KEY", values.browserbox.license_key) %}
+{% do c1.environment.add_env("BBX_TEST_AGREEMENT", values.browserbox.accept_agreement) %}
+{% do c1.environment.add_env("BBX_HOSTNAME", values.browserbox.hostname) %}
+{% do c1.environment.add_env("PORT", values.network.web_port.port_number) %}
+{% do c1.environment.add_env("LOGIN_TOKEN", values.browserbox.login_token) %}
+
+{% do c1.environment.add_env("BBX_TLS_MODE", "provided" if values.network.certificate_id else "external") %}
+{% if values.network.certificate_id %}
+  {% set cert = values.ix_certificates[values.network.certificate_id] %}
+  {% do c1.configs.add("private", cert.privatekey, values.consts.ssl_key_path) %}
+  {% do c1.configs.add("public", cert.certificate, values.consts.ssl_cert_path) %}
+{% endif %}
+
+{% do c1.environment.add_user_envs(values.browserbox.additional_envs) %}
+
+{% do c1.add_port(values.network.web_port) %}
+{# The BrowserBox page finds audio, documents and DevTools at fixed offsets from the WebUI port #}
+{% do c1.add_port(dict(values.network.web_port, **{"port_number": values.network.web_port.port_number - 2})) %}
+{% do c1.add_port(dict(values.network.web_port, **{"port_number": values.network.web_port.port_number - 1})) %}
+{% do c1.add_port(dict(values.network.web_port, **{"port_number": values.network.web_port.port_number + 1})) %}
+
+{% do c1.add_storage(values.consts.data_path, values.storage.data) %}
+{% for store in values.storage.additional_storage %}
+  {% do c1.add_storage(store.mount_path, store) %}
+{% endfor %}
+
+{% do c1.healthcheck.set_test("curl", {"port": values.network.web_port.port_number, "scheme": "https" if values.network.certificate_id else "http"}) %}
+{% do c1.healthcheck.set_start_period(180) %}
+
+{% do tpl.portals.add(values.network.web_port, {"scheme": "https" if values.network.certificate_id else "http"}) %}
+
+{% do tpl.notes.declare_risk("host_network") %}
+
+{{ tpl.render() | tojson }}
