@@ -1,0 +1,49 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+
+{% set rave_net = tpl.networks.create_internal("rave-net") %}
+
+{% set c1 = tpl.add_container(values.consts.rave_container_name, "image") %}
+{% do c1.add_network(rave_net) %}
+
+{# The image runs as root: rave-aio prepares /data (root-only keys and user list,
+   mail files handed to MAIL_UID:MAIL_GID) and starts Dovecot, which drops to
+   MAIL_UID for mail and runs its login processes in a chroot. #}
+{% do c1.set_user(0, 0) %}
+{% do c1.add_caps(["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID", "KILL", "SYS_CHROOT"]) %}
+{% do c1.set_grace_period(20) %}
+{# The image's own check: Rave's /api/health and, with the built-in mail server, Dovecot's IMAP port #}
+{% do c1.healthcheck.set_custom_test(["CMD", "/usr/local/bin/rave-aio", "health"]) %}
+{% do c1.healthcheck.set_start_period(60) %}
+
+{% do c1.environment.add_env("PORT", values.consts.internal_web_port) %}
+{% do c1.environment.add_env("RAVE_ADMINS", values.rave.admins | join(",")) %}
+{% do c1.environment.add_env("RAVE_ADMIN_REQUIRE_2FA", values.rave.admin_require_2fa) %}
+{% do c1.environment.add_env("TRUSTED_PROXIES", values.rave.trusted_proxies | join(",")) %}
+{% do c1.environment.add_env("IMAP_HOST", values.rave.imap_host) %}
+{% do c1.environment.add_env("MAIL_UID", values.run_as.user) %}
+{% do c1.environment.add_env("MAIL_GID", values.run_as.group) %}
+
+{% if values.rave.enable_tika %}
+  {% set tika = tpl.deps.tika(values.consts.tika_container_name, "tika_image", {"port": values.consts.tika_port}) %}
+  {% do tika.container.add_network(rave_net) %}
+  {# The slim apache/tika image has no wget for the library's default check, bash and /dev/tcp do #}
+  {% do tika.container.healthcheck.set_test("http", {"port": values.consts.tika_port, "path": "/tika"}) %}
+  {% do tika.container.environment.add_env("JAVA_TOOL_OPTIONS", "-Xmx256m") %}
+  {% do c1.depends.add_dependency(values.consts.tika_container_name, "service_healthy") %}
+  {% do c1.environment.add_env("TIKA_URL", tika.get_url()) %}
+{% endif %}
+
+{% do c1.environment.add_user_envs(values.rave.additional_envs) %}
+
+{% do c1.add_port(values.network.web_port, {"container_port": values.consts.internal_web_port}) %}
+{% do c1.add_port(values.network.imaps_port, {"container_port": values.consts.internal_imaps_port}) %}
+
+{% do c1.add_storage("/data", values.storage.data) %}
+{% for store in values.storage.additional_storage %}
+  {% do c1.add_storage(store.mount_path, store) %}
+{% endfor %}
+
+{% do tpl.portals.add(values.network.web_port) %}
+{% do tpl.notes.set_body(values.consts.notes_body) %}
+
+{{ tpl.render() | tojson }}
