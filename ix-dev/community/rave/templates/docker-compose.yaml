@@ -1,5 +1,10 @@
 {% set tpl = ix_lib.base.render.Render(values) %}
 
+{# Rave listens on the WebUI port inside the container too; the built-in Dovecot holds these #}
+{% if values.network.web_port.port_number in values.consts.reserved_ports %}
+  {% do tpl.funcs.fail("WebUI Port cannot be %s, the built-in mail server uses it inside the container." % values.network.web_port.port_number) %}
+{% endif %}
+
 {% set rave_net = tpl.networks.create_internal("rave-net") %}
 
 {% set c1 = tpl.add_container(values.consts.rave_container_name, "image") %}
@@ -15,7 +20,7 @@
 {% do c1.healthcheck.set_custom_test(["CMD", "/usr/local/bin/rave-aio", "health"]) %}
 {% do c1.healthcheck.set_start_period(60) %}
 
-{% do c1.environment.add_env("PORT", values.consts.internal_web_port) %}
+{% do c1.environment.add_env("PORT", values.network.web_port.port_number) %}
 {% do c1.environment.add_env("RAVE_ADMINS", values.rave.admins | join(",")) %}
 {% do c1.environment.add_env("RAVE_ADMIN_REQUIRE_2FA", values.rave.admin_require_2fa) %}
 {% do c1.environment.add_env("TRUSTED_PROXIES", values.rave.trusted_proxies | join(",")) %}
@@ -26,16 +31,13 @@
 {% if values.rave.enable_tika %}
   {% set tika = tpl.deps.tika(values.consts.tika_container_name, "tika_image", {"port": values.consts.tika_port}) %}
   {% do tika.container.add_network(rave_net) %}
-  {# The slim apache/tika image has no wget for the library's default check, bash and /dev/tcp do #}
-  {% do tika.container.healthcheck.set_test("http", {"port": values.consts.tika_port, "path": "/tika"}) %}
-  {% do tika.container.environment.add_env("JAVA_TOOL_OPTIONS", "-Xmx256m") %}
   {% do c1.depends.add_dependency(values.consts.tika_container_name, "service_healthy") %}
   {% do c1.environment.add_env("TIKA_URL", tika.get_url()) %}
 {% endif %}
 
 {% do c1.environment.add_user_envs(values.rave.additional_envs) %}
 
-{% do c1.add_port(values.network.web_port, {"container_port": values.consts.internal_web_port}) %}
+{% do c1.add_port(values.network.web_port) %}
 {% do c1.add_port(values.network.imaps_port, {"container_port": values.consts.internal_imaps_port}) %}
 
 {% do c1.add_storage("/data", values.storage.data) %}
@@ -44,6 +46,5 @@
 {% endfor %}
 
 {% do tpl.portals.add(values.network.web_port) %}
-{% do tpl.notes.set_body(values.consts.notes_body) %}
 
 {{ tpl.render() | tojson }}
