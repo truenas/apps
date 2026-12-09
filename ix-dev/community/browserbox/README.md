@@ -4,8 +4,7 @@
 Web pages run in a Chrome on your TrueNAS and only a stream of the page reaches the user's device.
 
 **Bring your own license.** BrowserBox is commercial software. This app runs the official image and does not
-start without your own license key. Get a license or a 7-day evaluation at
-[browserbox.io/evaluate](https://browserbox.io/evaluate).
+start without your own license key. Get a license at [browserbox.io/evaluate](https://browserbox.io/evaluate).
 Installing also needs you to accept the [BrowserBox license terms](https://github.com/BrowserBox/BrowserBox/blob/main/LICENSE.md).
 
 <!-- x-readme:warnings:start -->
