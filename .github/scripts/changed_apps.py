@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 
-import pathlib
 import json
-import sys
+import pathlib
 import re
+import sys
 
 APP_REGEX = re.compile(r"^ix-dev\/([-\w\.]+)\/([-\w\.]+)")
 TEST_VALUES_DIR = "templates/test_values"
@@ -17,7 +17,7 @@ EXCLUDE_TESTS = [
 
 
 def get_changed_files():
-    with open(OUTPUT_FILE, "r") as f:
+    with open(OUTPUT_FILE) as f:
         json_files = f.read()
 
     if not json_files:
@@ -27,9 +27,7 @@ def get_changed_files():
     try:
         return json.loads(json_files.replace("\\", ""))
     except json.JSONDecodeError:
-        print(
-            f"Failed to decode JSON from [{OUTPUT_FILE}] file", file=sys.stderr
-        )
+        print(f"Failed to decode JSON from [{OUTPUT_FILE}] file", file=sys.stderr)
         exit(1)
 
 
@@ -48,9 +46,7 @@ def find_test_files(changed_files):
             if full_name not in skipped:
                 skipped.add(full_name)
             continue
-        for file in pathlib.Path("ix-dev", full_name, TEST_VALUES_DIR).glob(
-            "*.yaml"
-        ):
+        for file in pathlib.Path("ix-dev", full_name, TEST_VALUES_DIR).glob("*.yaml"):
             item_tuple = (match.group(1), match.group(2), file.name)
             if item_tuple not in seen:
                 print(
