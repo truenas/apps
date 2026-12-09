@@ -15,21 +15,34 @@ from .truenas_client import TNClient
 from .volumes import Volumes
 
 
+class ExitOnRenderError:
+    # Checked by marker, not by class: a later render's library copy has its own ExitOnRenderError class
+    ix_render_error_hook = True
+
+    def __init__(self, previous_excepthook):
+        self.previous_excepthook = previous_excepthook
+
+    def __call__(self, exc_type, exc, tb):
+        if getattr(exc_type, "ix_render_error", False):
+            print(exc, file=sys.stderr)
+            sys.exit(os.EX_CONFIG)
+        self.previous_excepthook(exc_type, exc, tb)
+
+
+def install_render_error_hook():
+    # Installed once per process. A process that renders many times (the catalog validation) loads a fresh copy
+    # of the library per render, wrapping the hook each time would chain one hook (and one library copy) per render.
+    if not getattr(sys.excepthook, "ix_render_error_hook", False):
+        sys.excepthook = ExitOnRenderError(sys.excepthook)
+
+
 class Render:
     def __init__(self, values):
         # The template calls into the library from its first line to its last, so a RenderError can be
         # raised anywhere in between. The hook handles whatever is left uncaught when the render process ends.
         # A RenderError is a user facing configuration error: show only its message (no traceback) and exit
         # with EX_CONFIG, the same way the migration scripts refuse a blocked upgrade.
-        previous_excepthook = sys.excepthook
-
-        def exit_on_render_error(exc_type, exc, tb):
-            if issubclass(exc_type, RenderError):
-                print(exc, file=sys.stderr)
-                sys.exit(os.EX_CONFIG)
-            previous_excepthook(exc_type, exc, tb)
-
-        sys.excepthook = exit_on_render_error
+        install_render_error_hook()
 
         self._containers: dict[str, Container] = {}
         self.values = values
