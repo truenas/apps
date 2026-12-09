@@ -1,12 +1,11 @@
-from typing import TYPE_CHECKING
-
 import copy
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .render import Render
 
 from .error import RenderError
-from .validations import valid_http_scheme_or_raise, valid_http_path_or_raise, valid_port_or_raise
+from .validations import valid_http_path_or_raise, valid_http_scheme_or_raise, valid_port_or_raise
 
 
 class Portals:
@@ -15,8 +14,8 @@ class Portals:
         self._portals: set[Portal] = set()
 
     def add(self, port: dict, config: dict | None = None):
-        config = copy.deepcopy((config or {}))
-        port = copy.deepcopy((port or {}))
+        config = copy.deepcopy(config or {})
+        port = copy.deepcopy(port or {})
         # If its not published, portal does not make sense
         if port.get("bind_mode", "") != "published":
             return

@@ -7,7 +7,7 @@ if TYPE_CHECKING:
 from .error import RenderError
 from .formatter import merge_dicts_no_overwrite
 from .volume_mount_types import BindMountType, VolumeMountType
-from .volume_sources import HostPathSource, IxVolumeSource, CifsSource, NfsSource, VolumeSource
+from .volume_sources import CifsSource, HostPathSource, IxVolumeSource, NfsSource, VolumeSource
 
 
 class VolumeMount:

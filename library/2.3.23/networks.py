@@ -1,12 +1,12 @@
-from typing import TYPE_CHECKING
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .render import Render
 
 from .error import RenderError
 from .labels import Labels
-from .validations import valid_mac_or_raise, valid_ip_or_raise
+from .validations import valid_ip_or_raise, valid_mac_or_raise
 
 
 class Networks:
@@ -245,7 +245,7 @@ class ContainerNetwork:
         if self._config.aliases:
             if len(self._config.aliases) != len(set(self._config.aliases)):
                 raise RenderError(
-                    f"Network [{self._name}] cannot have duplicate aliases " f"[{', '.join(self._config.aliases)}]"
+                    f"Network [{self._name}] cannot have duplicate aliases [{', '.join(self._config.aliases)}]"
                 )
             result["aliases"] = self._config.aliases
         return result

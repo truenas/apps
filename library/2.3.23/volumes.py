@@ -6,7 +6,7 @@ if TYPE_CHECKING:
 
 from .error import RenderError
 from .storage import IxStorageVolumeLikeConfigs
-from .volume_types import NfsVolume, CifsVolume, DockerVolume
+from .volume_types import CifsVolume, DockerVolume, NfsVolume
 
 
 class Volumes:

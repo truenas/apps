@@ -1,6 +1,5 @@
-import pytest
-
 from base.formatter import escape_dollar
+import pytest
 
 
 @pytest.mark.parametrize(

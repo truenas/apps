@@ -1,5 +1,5 @@
 import json
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .render import Render
@@ -317,8 +317,7 @@ def node_tcp_test(config: dict) -> list[str]:
     port = get_key(config, "port", None, True)
 
     script = (
-        f"require('net').connect({port}, {json.dumps(host)}, () => process.exit(0))"
-        ".on('error', () => process.exit(1));"
+        f"require('net').connect({port}, {json.dumps(host)}, () => process.exit(0)).on('error', () => process.exit(1));"
     )
 
     return ["CMD", binary, "-e", script]

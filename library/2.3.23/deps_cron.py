@@ -1,6 +1,5 @@
 from typing import TYPE_CHECKING, TypedDict
 
-
 if TYPE_CHECKING:
     from .render import Render
 
@@ -21,7 +20,6 @@ SUPPORTED_REPOS = ["ixsystems/cron", "ghcr.io/truenas/containers/cron"]
 
 
 class CronContainer:
-
     def __init__(self, render_instance: "Render", name: str, image: str, config: CronConfig):
         self._render_instance = render_instance
         self._name = name

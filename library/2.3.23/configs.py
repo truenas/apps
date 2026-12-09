@@ -5,7 +5,7 @@ if TYPE_CHECKING:
 
 from .error import RenderError
 from .formatter import escape_dollar
-from .validations import valid_octal_mode_or_raise, valid_fs_path_or_raise
+from .validations import valid_fs_path_or_raise, valid_octal_mode_or_raise
 
 
 class Configs:

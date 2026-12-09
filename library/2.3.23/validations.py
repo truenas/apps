@@ -1,8 +1,7 @@
-import os
-import re
 import ipaddress
+import os
 from pathlib import Path
-
+import re
 
 from .error import RenderError
 
@@ -396,6 +395,6 @@ def valid_cap_or_raise(cap: str):
     )
 
     if cap not in valid_policies:
-        raise RenderError(f"Capability [{cap}] is not valid. " f"Valid options are: [{', '.join(valid_policies)}]")
+        raise RenderError(f"Capability [{cap}] is not valid. Valid options are: [{', '.join(valid_policies)}]")
 
     return cap

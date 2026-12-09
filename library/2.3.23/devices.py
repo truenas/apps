@@ -3,8 +3,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .render import Render
 
-from .error import RenderError
 from .device import Device
+from .error import RenderError
 
 
 class Devices:

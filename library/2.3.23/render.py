@@ -15,7 +15,7 @@ from .truenas_client import TNClient
 from .volumes import Volumes
 
 
-class Render(object):
+class Render:
     def __init__(self, values):
         # The template calls into the library from its first line to its last, so a RenderError can be
         # raised anywhere in between. The hook handles whatever is left uncaught when the render process ends.

@@ -1,10 +1,9 @@
-import pytest
 from pathlib import Path
 
-
 from base.error import RenderError
-from base.render import Render
 from base.formatter import get_hashed_name_for_volume
+from base.render import Render
+import pytest
 
 
 def test_add_volume_invalid_type(c1):

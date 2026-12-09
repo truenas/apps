@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .render import Render
-    from .storage import IxStorageNfsConfig, IxStorageCifsConfig, IxStorageVolumeConfig
+    from .storage import IxStorageCifsConfig, IxStorageNfsConfig, IxStorageVolumeConfig
 
 
 from .error import RenderError

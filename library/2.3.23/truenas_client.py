@@ -7,7 +7,6 @@ if TYPE_CHECKING:
 from .error import RenderError
 from .validations import is_truenas_system
 
-
 # Import based on system detection
 if is_truenas_system():
     from truenas_api_client import Client as TrueNASClient

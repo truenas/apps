@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .render import Render
-    from .storage import IxStorageVolumeConfig, IxStorageBindLikeConfigs
+    from .storage import IxStorageBindLikeConfigs, IxStorageVolumeConfig
 
 
 from .validations import valid_host_path_propagation

@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, TypedDict, Literal, NotRequired, Union
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 if TYPE_CHECKING:
     from .container import Container
@@ -60,9 +60,9 @@ class IxStorageCifsConfig(TypedDict):
     options: NotRequired[list[str]]
 
 
-IxStorageVolumeLikeConfigs = Union[IxStorageVolumeConfig, IxStorageNfsConfig, IxStorageCifsConfig, IxStorageTmpfsConfig]
-IxStorageBindLikeConfigs = Union[IxStorageHostPathConfig, IxStorageIxVolumeConfig]
-IxStorageLikeConfigs = Union[IxStorageBindLikeConfigs, IxStorageVolumeLikeConfigs]
+IxStorageVolumeLikeConfigs = IxStorageVolumeConfig | IxStorageNfsConfig | IxStorageCifsConfig | IxStorageTmpfsConfig
+IxStorageBindLikeConfigs = IxStorageHostPathConfig | IxStorageIxVolumeConfig
+IxStorageLikeConfigs = IxStorageBindLikeConfigs | IxStorageVolumeLikeConfigs
 
 
 class IxStorage(TypedDict):
@@ -98,7 +98,7 @@ class Storage:
 
     def _add_docker_socket(self, mount_path: str = ""):
         mount_path = valid_fs_path_or_raise(mount_path)
-        cfg: "IxStorage" = {
+        cfg: IxStorage = {
             "type": "host_path",
             "read_only": True,
             "host_path_config": {"path": "/var/run/docker.sock", "create_host_path": False},
@@ -113,7 +113,7 @@ class Storage:
             host_path = f"{host_path}/{subpath.rstrip('/')}"
         host_path = valid_fs_path_or_raise(host_path)
         mount_path = valid_fs_path_or_raise(mount_path or host_path)
-        cfg: "IxStorage" = {
+        cfg: IxStorage = {
             "type": "host_path",
             "read_only": True,
             "host_path_config": {"path": host_path, "create_host_path": False},
@@ -122,7 +122,7 @@ class Storage:
 
     def _add_utmp(self, mount_path: str = ""):
         mount_path = valid_fs_path_or_raise(mount_path)
-        cfg: "IxStorage" = {
+        cfg: IxStorage = {
             "type": "host_path",
             "read_only": True,
             "host_path_config": {"path": "/var/run/utmp", "create_host_path": False},
@@ -131,7 +131,7 @@ class Storage:
 
     def _add_dbus(self, mount_path: str = ""):
         mount_path = valid_fs_path_or_raise(mount_path)
-        cfg: "IxStorage" = {
+        cfg: IxStorage = {
             "type": "host_path",
             "read_only": True,
             "host_path_config": {"path": "/run/dbus", "create_host_path": False},

@@ -10,7 +10,6 @@ from .validations import valid_fs_path_or_raise, valid_octal_mode_or_raise
 
 
 class Tmpfs:
-
     def __init__(self, render_instance: "Render", container_instance: "Container"):
         self._render_instance = render_instance
         self._container_instance = container_instance

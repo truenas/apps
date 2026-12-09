@@ -1,5 +1,5 @@
-import json
 import hashlib
+import json
 
 
 def escape_dollar(text: str) -> str:

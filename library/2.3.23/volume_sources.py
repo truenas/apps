@@ -6,7 +6,7 @@ if TYPE_CHECKING:
 
 from .error import RenderError
 from .formatter import get_hashed_name_for_volume
-from .validations import valid_fs_path_or_raise, allowed_fs_host_path_or_raise
+from .validations import allowed_fs_host_path_or_raise, valid_fs_path_or_raise
 
 
 class HostPathSource:
