@@ -1,5 +1,9 @@
 {% set tpl = ix_lib.base.render.Render(values) %}
 
+{% if values.network.web_port.port_number < 4024 or values.network.web_port.port_number > 65533 %}
+  {% do tpl.funcs.fail("WebUI Port must be between 4024 and 65533, got %s." |format(values.network.web_port.port_number)) %}
+{% endif %}
+
 {% set c1 = tpl.add_container(values.consts.browserbox_container_name, "image") %}
 
 {% do c1.set_user(0, 0) %}
@@ -52,10 +56,10 @@
   {% do c1.add_storage(store.mount_path, store) %}
 {% endfor %}
 
-{% do c1.healthcheck.use_built_in() %}
+{% do c1.healthcheck.set_test("curl", {"port": values.network.web_port.port_number, "scheme": "https" if values.network.certificate_id else "http"}) %}
+{% do c1.healthcheck.set_start_period(180) %}
 
 {% do tpl.portals.add(values.network.web_port, {"scheme": "https" if values.network.certificate_id else "http"}) %}
-{% do tpl.notes.set_body(values.consts.notes_body) %}
 
 {% do tpl.notes.declare_risk("host_network") %}
 
