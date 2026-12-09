@@ -1,7 +1,7 @@
-import pytest
 from unittest.mock import MagicMock
 
-from base.truenas_client import TNClient, PortCombo, ValidationErrors, RenderError
+from base.truenas_client import PortCombo, RenderError, TNClient, ValidationErrors
+import pytest
 
 
 @pytest.fixture
@@ -56,8 +56,7 @@ tests = [
                 "combo": PortCombo(bindip="192.168.1.10", port=8080),
                 "conflict": [
                     "render.test-app.schema",
-                    "The port is being used by following services:\n"
-                    '1) "192.168.1.10:8080" used by WebUI Service',
+                    'The port is being used by following services:\n1) "192.168.1.10:8080" used by WebUI Service',
                     22,
                 ],
                 "should_raise": True,
@@ -83,8 +82,7 @@ tests = [
                 "combo": PortCombo(bindip="192.168.1.11", port=9090),
                 "conflict": [
                     "render.test-app.schema",
-                    "The port is being used by following services:\n"
-                    '1) "192.168.1.11:9090" used by WebUI Service',
+                    'The port is being used by following services:\n1) "192.168.1.11:9090" used by WebUI Service',
                     22,
                 ],
                 "should_raise": True,
@@ -117,8 +115,7 @@ tests = [
                 "combo": PortCombo(bindip="192.168.1.10", port=8080),
                 "conflict": [
                     "render.test-app.schema",
-                    "The port is being used by following services:\n"
-                    '1) "192.168.1.10:8080" used by WebUI Service',
+                    'The port is being used by following services:\n1) "192.168.1.10:8080" used by WebUI Service',
                     22,
                 ],
                 "should_raise": True,

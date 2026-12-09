@@ -1,6 +1,5 @@
-import pytest
-
 from base.error import RenderError
+import pytest
 
 
 # The conftest c1 has its healthcheck disabled, the tests here need to set it themselves

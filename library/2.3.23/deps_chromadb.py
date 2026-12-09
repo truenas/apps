@@ -1,12 +1,12 @@
-from typing import TYPE_CHECKING, TypedDict, NotRequired
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 if TYPE_CHECKING:
     from .render import Render
     from .storage import IxStorage
 
 
-from .error import RenderError
 from .deps_perms import PermsContainer
+from .error import RenderError
 
 
 class ChromaConfig(TypedDict):

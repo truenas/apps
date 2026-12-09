@@ -11,24 +11,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  flake8:
+  ruff:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
+      # Settings and excludes come from pyproject.toml
+      - name: Lint
+        uses: astral-sh/ruff-action@v3
         with:
-          python-version: 3.15
+          args: check
 
+      - name: Check formatting
+        uses: astral-sh/ruff-action@v3
+        with:
+          args: format --check --diff
+
+  pyright:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # The library has to run on TrueNAS releases still on Python 3.11
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.11"
+
+      # The third party modules the library and scripts import, so pyright can resolve them (pyproject.toml, uv.lock)
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install flake8
+        run: uv sync --locked --extra test --no-install-project
 
-      - name: Analysing the code with flake8
-        run: flake8 .
+      # Scope, excludes and the .venv to resolve imports from come from pyproject.toml
+      - name: Type check with pyright
+        run: uvx pyright
 
   actionlint:
     runs-on: ubuntu-latest

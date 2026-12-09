@@ -1,12 +1,12 @@
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 import urllib.parse
-from typing import TYPE_CHECKING, TypedDict, NotRequired
 
 if TYPE_CHECKING:
     from .render import Render
     from .storage import IxStorage
 
-from .error import RenderError
 from .deps_perms import PermsContainer
+from .error import RenderError
 from .validations import valid_port_or_raise, valid_redis_password_or_raise
 
 
