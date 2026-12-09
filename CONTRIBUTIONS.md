@@ -86,16 +86,17 @@ devbox shell
 
 > You can skip this if using devbox as described above.
 
-Install these Python packages:
+The Python packages are listed in `pyproject.toml` (Python 3.11 or newer). With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-pip install pyyaml psutil pytest pytest-cov bcrypt pydantic
+uv sync --extra test --no-install-project
+source .venv/bin/activate
 ```
 
-**Alternative using nix-shell** (if you have Nix installed):
+Or with pip, in a virtual environment:
 
 ```bash
-nix-shell -p 'python3.withPackages (ps: with ps; [ pyyaml psutil pytest pytest-cov bcrypt pydantic ])'
+pip install -e '.[test]'
 ```
 
 ### Cloning the Repository
@@ -1210,6 +1211,7 @@ import yaml
 import sys
 import os
 
+
 def migrate(values):
     """
     Transform old configuration to new configuration.
@@ -1237,6 +1239,7 @@ def migrate(values):
         }
 
     return values
+
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
