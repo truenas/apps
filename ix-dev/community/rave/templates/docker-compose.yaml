@@ -1,8 +1,7 @@
 {% set tpl = ix_lib.base.render.Render(values) %}
 
-{# Rave listens on the WebUI port inside the container too; the built-in Dovecot holds these #}
 {% if values.network.web_port.port_number in values.consts.reserved_ports %}
-  {% do tpl.funcs.fail("WebUI Port cannot be %s, the built-in mail server uses it inside the container." % values.network.web_port.port_number) %}
+  {% do tpl.funcs.fail("WebUI Port cannot be %s, the built-in mail server uses it inside the container." |format(values.network.web_port.port_number)) %}
 {% endif %}
 
 {% set rave_net = tpl.networks.create_internal("rave-net") %}
@@ -10,13 +9,16 @@
 {% set c1 = tpl.add_container(values.consts.rave_container_name, "image") %}
 {% do c1.add_network(rave_net) %}
 
-{# The image runs as root: rave-aio prepares /data (root-only keys and user list,
-   mail files handed to MAIL_UID:MAIL_GID) and starts Dovecot, which drops to
-   MAIL_UID for mail and runs its login processes in a chroot. #}
+{% if values.rave.enable_tika %}
+  {% set tika = tpl.deps.tika(values.consts.tika_container_name, "tika_image", {"port": values.consts.tika_port}) %}
+  {% do tika.container.add_network(rave_net) %}
+  {% do c1.depends.add_dependency(values.consts.tika_container_name, "service_healthy") %}
+  {% do c1.environment.add_env("TIKA_URL", tika.get_url()) %}
+{% endif %}
+
 {% do c1.set_user(0, 0) %}
 {% do c1.add_caps(["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID", "KILL", "SYS_CHROOT"]) %}
 {% do c1.set_grace_period(20) %}
-{# The image's own check: Rave's /api/health and, with the built-in mail server, Dovecot's IMAP port #}
 {% do c1.healthcheck.set_custom_test(["CMD", "/usr/local/bin/rave-aio", "health"]) %}
 {% do c1.healthcheck.set_start_period(60) %}
 
@@ -27,14 +29,6 @@
 {% do c1.environment.add_env("IMAP_HOST", values.rave.imap_host) %}
 {% do c1.environment.add_env("MAIL_UID", values.run_as.user) %}
 {% do c1.environment.add_env("MAIL_GID", values.run_as.group) %}
-
-{% if values.rave.enable_tika %}
-  {% set tika = tpl.deps.tika(values.consts.tika_container_name, "tika_image", {"port": values.consts.tika_port}) %}
-  {% do tika.container.add_network(rave_net) %}
-  {% do c1.depends.add_dependency(values.consts.tika_container_name, "service_healthy") %}
-  {% do c1.environment.add_env("TIKA_URL", tika.get_url()) %}
-{% endif %}
-
 {% do c1.environment.add_user_envs(values.rave.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}
