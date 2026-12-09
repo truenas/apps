@@ -1,0 +1,56 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+
+{% set net = tpl.networks.create_internal("orderrestro-net") %}
+
+{# The published web image has its API proxy target baked in as http://backend:4000 #}
+{% set backend = tpl.add_container(values.consts.backend_container_name, "backend_image") %}
+{% set web = tpl.add_container(values.consts.orderrestro_container_name, "image") %}
+{% do backend.add_network(net) %}
+{% do web.add_network(net) %}
+{% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
+
+{% set pg_config = {
+  "user": values.consts.db_user,
+  "password": values.orderrestro.db_password,
+  "database": values.consts.db_name,
+  "volume": values.storage.postgres_data,
+} %}
+{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, values.orderrestro.postgres_image_selector, pg_config, perm_container) %}
+{% do postgres.container.add_network(net) %}
+
+{% do backend.set_user(values.run_as.user, values.run_as.group) %}
+{% do backend.depends.add_dependency(values.consts.postgres_container_name, "service_healthy") %}
+{% do backend.healthcheck.set_test("node", {"port": 4000, "path": "/api/health"}) %}
+{% do backend.environment.add_env("DATABASE_URL", "postgresql://%s:%s@%s:5432/%s"|format(values.consts.db_user, values.orderrestro.db_password, values.consts.postgres_container_name, values.consts.db_name)) %}
+{% do backend.environment.add_env("PORT", 4000) %}
+{% do backend.environment.add_env("JWT_EXPIRES_IN", "12h") %}
+{% do backend.environment.add_env("CORS_ORIGIN", values.orderrestro.public_url) %}
+{% do backend.environment.add_env("COOKIE_SECURE", values.orderrestro.cookie_secure) %}
+{% do backend.environment.add_env("UPLOADS_DIR", "/data/uploads") %}
+{% do backend.environment.add_user_envs(values.orderrestro.additional_envs) %}
+
+{% do web.set_user(values.run_as.user, values.run_as.group) %}
+{% do web.depends.add_dependency(values.consts.backend_container_name, "service_started") %}
+{% do web.environment.add_env("PORT", values.network.web_port.port_number) %}
+{% do web.environment.add_env("HOSTNAME", "0.0.0.0") %}
+{% do web.healthcheck.set_test("node", {"port": values.network.web_port.port_number, "path": "/"}) %}
+{% do web.add_port(values.network.web_port, {"container_port": values.network.web_port.port_number}) %}
+
+{% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
+{% do backend.add_storage("/data", values.storage.data) %}
+{% do perm_container.add_or_skip_action("data", values.storage.data, perms_config) %}
+
+{% for store in values.storage.additional_storage %}
+  {% do backend.add_storage(store.mount_path, store) %}
+  {% do perm_container.add_or_skip_action(store.mount_path, store, perms_config) %}
+{% endfor %}
+
+{% if perm_container.has_actions() %}
+  {% do perm_container.activate() %}
+  {% do backend.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+{% endif %}
+
+{% do tpl.portals.add(values.network.web_port, {"scheme": "http"}) %}
+
+{{ tpl.render() | tojson }}
