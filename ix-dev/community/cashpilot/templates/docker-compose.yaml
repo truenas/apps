@@ -1,11 +1,23 @@
+{% from "macros/sockguard.yaml.jinja" import sockguard_policy %}
 {% set tpl = ix_lib.base.render.Render(values) %}
 {% set cashpilot_net = tpl.networks.create_internal("cashpilot-net") %}
 
 {% set ui = tpl.add_container(values.consts.ui_container_name, "image") %}
 {% set worker = tpl.add_container(values.consts.worker_container_name, "worker_image") %}
+{% set proxy = tpl.add_container(values.consts.socket_proxy_container_name, "socket_proxy_image") %}
+{% set migrate = tpl.add_container(values.consts.migrate_container_name, "worker_image") %}
 
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
+
+{# Host folders the proxy lets the worker bind into the containers it creates #}
+{% set bind_mounts = [] %}
+{% for path in values.cashpilot.get("proxy_bind_mounts", []) %}
+  {% if not path.startswith("/") or path == "/" or path.endswith("/") or "," in path or "//" in path or "/./" in (path ~ "/") or "/../" in (path ~ "/") %}
+    {% do tpl.funcs.fail("Host folder [%s] must be an exact absolute path, with no trailing slash, comma, // or . and .. parts."|format(path)) %}
+  {% endif %}
+  {% do bind_mounts.append(path) %}
+{% endfor %}
 
 {% do ui.add_network(cashpilot_net) %}
 {% do ui.set_init(true) %}
@@ -28,7 +40,41 @@
 {% do worker.environment.add_env("CASHPILOT_WORKER_NAME", "truenas") %}
 {% do worker.environment.add_user_envs(values.cashpilot.additional_envs | selectattr("container", "equalto", "worker") | list) %}
 
-{% do worker.add_docker_socket() %}
+{# The worker reaches Docker only through the proxy's filtered socket #}
+{% set docker_api = {"type": "temporary", "volume_config": {"volume_name": "docker-api"}} %}
+{% do worker.add_group(values.consts.worker_socket_gid) %}
+{% do worker.labels.add_label("cashpilot.deployed-by", "worker") %}
+{% do worker.add_storage(values.consts.docker_api_path, docker_api) %}
+{% do worker.environment.add_env("DOCKER_HOST", "unix://%s/docker.sock"|format(values.consts.docker_api_path)) %}
+{% do worker.environment.add_env("CASHPILOT_PROXY_POLICY", values.consts.proxy_policy_fingerprint) %}
+{% if bind_mounts %}
+  {% do worker.environment.add_env("CASHPILOT_PROXY_BIND_MOUNTS", bind_mounts | join(",")) %}
+{% endif %}
+{% do worker.depends.add_dependency(values.consts.socket_proxy_container_name, "service_healthy") %}
+
+{# Holds the host's Docker socket and serves the worker a filtered copy #}
+{% do proxy.set_user(0, 0) %}
+{% do proxy.add_group(values.consts.worker_socket_gid) %}
+{% do proxy.add_caps(["WAKE_ALARM"]) %}
+{% do proxy.set_network_mode("none") %}
+{% do proxy.deploy.resources.set_profile("low") %}
+{% do proxy.healthcheck.set_custom_test(["CMD", "/sockguard", "verify"]) %}
+{% do proxy.healthcheck.set_interval(60) %}
+{% do proxy.healthcheck.set_timeout(10) %}
+{% do proxy.healthcheck.set_start_period(20) %}
+{% do proxy.add_docker_socket() %}
+{% do proxy.add_storage(values.consts.docker_api_path, docker_api) %}
+{% do proxy.configs.add("sockguard-policy", sockguard_policy(), "/etc/sockguard/sockguard.yaml") %}
+{% do proxy.environment.add_env("SOCKGUARD_REQUEST_BODY_CONTAINER_CREATE_ALLOWED_BIND_MOUNTS", (["/dev/null/cashpilot-compose-dir-unset"] + (bind_mounts or ["/dev/null/cashpilot-bind-mounts-unset"])) | join(",")) %}
+{% do proxy.environment.add_env("CASHPILOT_PROXY_POLICY", values.consts.proxy_policy_fingerprint) %}
+{% do proxy.depends.add_dependency(values.consts.migrate_container_name, "service_completed_successfully") %}
+
+{# Runs once before the proxy: labels what an older worker made with the raw socket, so the worker can still manage it #}
+{% do migrate.setup_as_helper() %}
+{% do migrate.set_user(0, 0) %}
+{% do migrate.set_entrypoint(["python", "-m", "app.owner_migrate"]) %}
+{% do migrate.add_docker_socket() %}
+{% do migrate.add_storage("/state", {"type": "volume", "volume_config": {"volume_name": "migrate-state"}}) %}
 
 {% do ui.add_port(values.network.web_port, {"container_port": values.consts.ui_port}) %}
 

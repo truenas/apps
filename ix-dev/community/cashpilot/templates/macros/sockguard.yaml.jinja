@@ -1,0 +1,135 @@
+{% macro sockguard_policy() -%}
+{% raw -%}
+listen:
+  socket: /run/cashpilot-docker/docker.sock
+  # The worker runs as uid/gid 1000 (Dockerfile.worker). The proxy runs as
+  # root with no capabilities and joins group 1000, so it can hand the socket
+  # to that group without asking for the host's docker group id.
+  socket_mode: "0660"
+  socket_gid: 1000
+upstream:
+  socket: /var/run/docker.sock
+  # Image pulls and container waits take minutes; the default cuts them at 60 s.
+  request_timeout: "off"
+log:
+  level: info
+  format: json
+  # One line per call, refusals included: docker logs cashpilot-socket-proxy
+  # shows what was refused and why. The compose file caps the log's size.
+  access_log: true
+health:
+  enabled: false
+# The worker reads its own containers' logs and files (backups, the update check).
+insecure_allow_read_exfiltration: true
+response:
+  # A refusal carries the rule's reason, which the worker shows to you.
+  deny_verbosity: verbose
+  # The worker reads Env, Mounts and IPAM back (recreates, the isolation check).
+  redact_container_env: false
+  redact_mount_paths: false
+  redact_network_topology: false
+request_body:
+  container_create:
+    allow_privileged: false
+    # The LAN fence helper and the isolation check's control probe run on the
+    # host network; no earner does (the worker refuses it for every catalog
+    # service, and the catalog refuses it to any service with NET_ADMIN).
+    allow_host_network: true
+    allow_host_pid: false
+    allow_host_ipc: false
+    allow_host_userns: false
+    allow_host_cgroupns: false
+    allowed_capabilities: [NET_ADMIN, NET_RAW, SETUID, SETGID]
+    allowed_devices: [/dev/net/tun, /dev/dri/renderD128, /dev/dri/renderD129, /dev/dri/renderD130, /dev/dri/renderD131, /dev/dri/renderD132, /dev/dri/renderD133, /dev/dri/renderD134, /dev/dri/renderD135, /dev/kfd, /dev/ttyUSB0, /dev/ttyUSB1, /dev/ttyUSB2, /dev/ttyUSB3, /dev/ttyUSB4, /dev/ttyUSB5, /dev/ttyUSB6, /dev/ttyUSB7, /dev/ttyUSB8, /dev/ttyUSB9, /dev/ttyACM0, /dev/ttyACM1, /dev/ttyACM2, /dev/ttyACM3, /dev/ttyACM4, /dev/ttyACM5, /dev/ttyACM6, /dev/ttyACM7, /dev/ttyACM8, /dev/ttyACM9]
+    allowed_device_requests: [{driver: nvidia, allowed_capabilities: [[gpu]]}]
+    allowed_runtimes: [runc, runsc, runsc-hostnet, runsc-hostnet-raw]
+    allow_sysctls: true               # the tunnel sidecar turns IPv6 off in its own namespace
+    require_no_new_privileges: true
+    deny_unconfined_seccomp: true
+    deny_unconfined_apparmor: true
+    deny_unconfined_system_paths: true
+    # Host folders containers may bind come from CASHPILOT_COMPOSE_DIR and
+    # CASHPILOT_PROXY_BIND_MOUNTS, through the proxy service's environment.
+    allowed_bind_mounts: []
+  container_remove:
+    allow_force: true
+    allow_remove_volumes: true
+  container_archive:
+    # The only folder the worker writes into a container: the tunnel
+    # sidecar's proxy settings.
+    allowed_paths: [/run/cashpilot-secret]
+    allow_setid: false
+    allow_device_nodes: false
+    allow_escaping_links: false
+  exec:
+    allow_privileged: false
+    allow_root_user: true
+    # The worker's exec calls send no environment. This name is never sent,
+    # so any Env entry (PATH, LD_PRELOAD) is refused.
+    allowed_env_vars: [CASHPILOT_EXEC_SENDS_NO_ENV]
+    allowed_commands:
+      - ["cat", "/run/ready"]
+      - ["sh", "-c", "id=$(wget -qO- -T 5 http://127.0.0.1:4050/identities | grep -o '0x[0-9a-fA-F]\\{40\\}' | head -1) && wget -qO- -T 5 \"http://127.0.0.1:4050/identities/$id\" && { echo; wget -qO- -T 5 \"http://127.0.0.1:4050/transactor/settle/history?page_size=1000\" || true; }"]
+      - ["sh", "-c", "id=$(wget -qO- -T 5 http://127.0.0.1:4050/identities | grep -o '0x[0-9a-fA-F]\\{40\\}' | head -1) && wget -qO- -T 5 \"http://127.0.0.1:4050/identities/$id/beneficiary\""]
+      - ["timeout", "12", "sh", "-c", "if m=$(wget -qO- -Y off -T 5 http://127.0.0.1:4050/node/monitoring-status); then\n  echo \"monitoring read: $m\"\nfi\nset -o pipefail\nif s=$(wget -qO- -Y off -T 5 \"http://127.0.0.1:4050/sessions?direction=Provided&status=Completed&page_size=100\") &&\n  sorted=$(echo \"$s\" | sed 's/},{/}\\n{/g' | awk '\n    match($0, /\"created_at\":\"[^\"]+\"/) {\n      t = substr($0, RSTART + 14, 19); gsub(/[-T:]/, \" \", t)\n      d = 0; if (match($0, /\"duration\":[0-9]+/)) d = substr($0, RSTART + 11, RLENGTH - 11)\n      print mktime(t) + d, $0\n    }' | sort -rn); then\n  [ -z \"$sorted\" ] || echo \"$sorted\" | head -5\n  echo \"sessions read: all\"\nfi"]
+      - ["sh", "-c", "T=\"\"; command -v timeout >/dev/null 2>&1 && T=\"timeout 5\"; $T iptables-nft -t nat -S MYST 2>/dev/null; if grep -qx nat /proc/net/ip_tables_names 2>/dev/null; then $T iptables-legacy -t nat -S MYST 2>/dev/null; $T iptables -t nat -S MYST 2>/dev/null; else case \"$($T iptables -V 2>/dev/null)\" in *nf_tables*) $T iptables -t nat -S MYST 2>/dev/null;; esac; fi"]
+      - ["cat", "/etc/anon/anonrc"]
+  image_pull:
+    allow_all_registries: true        # catalog and custom services come from many registries
+  network:
+    # The LAN fence (app/lan_fence.py) creates its bridge with three driver
+    # options (interface name, no masquerade, no inter-container traffic) and
+    # moves an earner across with a forced disconnect. Custom drivers, swarm
+    # scope, custom IPAM and endpoint settings stay refused.
+    allow_driver_options: true
+    allow_disconnect_force: true
+  volume:
+    # Plain local volumes only: driver options could point one at a host folder.
+    allow_custom_drivers: false
+    allow_driver_opts: false
+# The worker sees and touches only what carries the owner label below: what
+# it created through this proxy, and what app/owner_migrate.py labelled. The
+# UI's container and its data volume never carry it.
+ownership:
+  owner: worker
+  label_key: cashpilot.deployed-by
+  # Images carry no owner: one pulled for an earner is shared with the host.
+  allow_unowned_images: true
+  allow_cross_owner_namespace_sharing: false
+rules:
+  - {match: {method: GET, path: "/_ping"}, action: allow}
+  - {match: {method: HEAD, path: "/_ping"}, action: allow}
+  - {match: {method: GET, path: "/version"}, action: allow}
+  - {match: {method: GET, path: "/info"}, action: allow}
+  - {match: {method: GET, path: "/containers/json"}, action: allow}
+  - {match: {method: GET, path: "/containers/*/json"}, action: allow}
+  - {match: {method: POST, path: "/containers/create"}, action: allow}
+  - {match: {method: POST, path: "/containers/*/start"}, action: allow}
+  - {match: {method: POST, path: "/containers/*/stop"}, action: allow}
+  - {match: {method: POST, path: "/containers/*/restart"}, action: allow}
+  - {match: {method: POST, path: "/containers/*/pause"}, action: allow}
+  - {match: {method: POST, path: "/containers/*/unpause"}, action: allow}
+  - {match: {method: POST, path: "/containers/*/wait"}, action: allow}
+  - {match: {method: POST, path: "/containers/*/rename"}, action: allow}
+  - {match: {method: DELETE, path: "/containers/*"}, action: allow}
+  - {match: {method: GET, path: "/containers/*/logs"}, action: allow}
+  - {match: {method: GET, path: "/containers/*/stats"}, action: allow}
+  - {match: {method: GET, path: "/containers/*/archive"}, action: allow}
+  - {match: {method: PUT, path: "/containers/*/archive"}, action: allow}
+  - {match: {method: POST, path: "/containers/*/exec"}, action: allow}
+  - {match: {method: POST, path: "/exec/*/start"}, action: allow}
+  - {match: {method: GET, path: "/exec/*/json"}, action: allow}
+  - {match: {method: GET, path: "/images/**/json"}, action: allow}
+  - {match: {method: POST, path: "/images/create"}, action: allow}
+  - {match: {method: GET, path: "/networks"}, action: allow}
+  - {match: {method: GET, path: "/networks/*"}, action: allow}
+  - {match: {method: POST, path: "/networks/create"}, action: allow}
+  - {match: {method: POST, path: "/networks/*/connect"}, action: allow}
+  - {match: {method: POST, path: "/networks/*/disconnect"}, action: allow}
+  - {match: {method: DELETE, path: "/networks/*"}, action: allow}
+  - {match: {method: POST, path: "/volumes/create"}, action: allow}
+  - {match: {method: GET, path: "/volumes/*"}, action: allow}
+  - {match: {method: DELETE, path: "/volumes/*"}, action: allow}
+  - {match: {method: "*", path: "/**"}, action: deny, reason: "the CashPilot worker does not use this Docker API call"}
+{% endraw %}
+{%- endmacro %}
