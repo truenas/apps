@@ -101,6 +101,9 @@ def get_major_version(variant: str, tag: str):
         def oper(x):
             return x.split(".")[0]
 
+    else:
+        raise RenderError(f"Could not determine major version for unknown variant [{variant}]")
+
     if not regex.match(tag):
         raise RenderError(f"Could not determine major version from tag [{tag}] for variant [{variant}]")
 

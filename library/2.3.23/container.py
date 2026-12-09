@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -248,11 +249,9 @@ class Container:
     def set_network_mode(self, mode: str):
         self._network_mode = valid_network_mode_or_raise(mode, self._render_instance.container_names())
 
-    def add_port(self, port_config: dict | None = None, dev_config: dict | None = None):
-        port_config = port_config or {}
-        dev_config = dev_config or {}
+    def add_port(self, port_config: Mapping[str, Any] | None = None, dev_config: Mapping[str, Any] | None = None):
         # Merge port_config and dev_config (dev_config has precedence)
-        config = port_config | dev_config
+        config = {**(port_config or {}), **(dev_config or {})}
         bind_mode = valid_port_bind_mode_or_raise(config.get("bind_mode", ""))
         # Skip port if its neither published nor exposed
         if not bind_mode:
@@ -281,7 +280,7 @@ class Container:
     def set_command(self, command: list[str]):
         self._command = [escape_dollar(str(e)) for e in command]
 
-    def add_network(self, network: str, config: dict = {}):
+    def add_network(self, network: str, config: Mapping[str, Any] = {}):
         self.networks.add(self._name, network, config)
 
     def add_storage(self, mount_path: str, config: "IxStorage"):

@@ -1,6 +1,13 @@
-from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
+# Keeps the annotations below unevaluated, so ReadOnly is only needed by type checkers.
+# Python 3.11 has no typing.ReadOnly, and typing_extensions is not guaranteed at runtime
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict
 
 if TYPE_CHECKING:
+    from typing_extensions import ReadOnly
+
     from .container import Container
     from .render import Render
 
@@ -8,56 +15,59 @@ from .error import RenderError
 from .validations import valid_fs_path_or_raise
 from .volume_mount import VolumeMount
 
+# The storage configs come from the user's values, so every field is ReadOnly.
+# This lets apps pass their own narrower values types (e.g. a type with only "ix_volume" and "host_path")
+
 
 class IxStorageTmpfsConfig(TypedDict):
-    size: NotRequired[int]
-    mode: NotRequired[str]
-    uid: NotRequired[int]
-    gid: NotRequired[int]
-    exec: NotRequired[bool]
+    size: ReadOnly[NotRequired[int]]
+    mode: ReadOnly[NotRequired[str]]
+    uid: ReadOnly[NotRequired[int]]
+    gid: ReadOnly[NotRequired[int]]
+    exec: ReadOnly[NotRequired[bool]]
 
 
-class AclConfig(TypedDict, total=False):
-    path: str
+# Filled by the UI's ACL editor and middleware, the library only reads "path" from it
+AclConfig = Mapping[str, Any]
 
 
 class IxStorageHostPathConfig(TypedDict):
-    path: NotRequired[str]  # Either this or acl.path must be set
-    acl_enable: NotRequired[bool]
-    acl: NotRequired[AclConfig]
-    create_host_path: NotRequired[bool]
-    propagation: NotRequired[Literal["shared", "slave", "private", "rshared", "rslave", "rprivate"]]
-    auto_permissions: NotRequired[bool]  # Only when acl_enable is false
+    path: ReadOnly[NotRequired[str]]  # Either this or acl.path must be set
+    acl_enable: ReadOnly[NotRequired[bool]]
+    acl: ReadOnly[NotRequired[AclConfig]]
+    create_host_path: ReadOnly[NotRequired[bool]]
+    propagation: ReadOnly[NotRequired[Literal["shared", "slave", "private", "rshared", "rslave", "rprivate"]]]
+    auto_permissions: ReadOnly[NotRequired[bool]]  # Only when acl_enable is false
 
 
 class IxStorageIxVolumeConfig(TypedDict):
-    dataset_name: str
-    acl_enable: NotRequired[bool]
-    acl_entries: NotRequired[AclConfig]
-    create_host_path: NotRequired[bool]
-    propagation: NotRequired[Literal["shared", "slave", "private", "rshared", "rslave", "rprivate"]]
-    auto_permissions: NotRequired[bool]  # Only when acl_enable is false
+    dataset_name: ReadOnly[str]
+    acl_enable: ReadOnly[NotRequired[bool]]
+    acl_entries: ReadOnly[NotRequired[AclConfig]]
+    create_host_path: ReadOnly[NotRequired[bool]]
+    propagation: ReadOnly[NotRequired[Literal["shared", "slave", "private", "rshared", "rslave", "rprivate"]]]
+    auto_permissions: ReadOnly[NotRequired[bool]]  # Only when acl_enable is false
 
 
 class IxStorageVolumeConfig(TypedDict):
-    volume_name: NotRequired[str]
-    nocopy: NotRequired[bool]
-    auto_permissions: NotRequired[bool]
+    volume_name: ReadOnly[NotRequired[str]]
+    nocopy: ReadOnly[NotRequired[bool]]
+    auto_permissions: ReadOnly[NotRequired[bool]]
 
 
 class IxStorageNfsConfig(TypedDict):
-    server: str
-    path: str
-    options: NotRequired[list[str]]
+    server: ReadOnly[str]
+    path: ReadOnly[str]
+    options: ReadOnly[NotRequired[Sequence[str]]]
 
 
 class IxStorageCifsConfig(TypedDict):
-    server: str
-    path: str
-    username: str
-    password: str
-    domain: NotRequired[str]
-    options: NotRequired[list[str]]
+    server: ReadOnly[str]
+    path: ReadOnly[str]
+    username: ReadOnly[str]
+    password: ReadOnly[str]
+    domain: ReadOnly[NotRequired[str]]
+    options: ReadOnly[NotRequired[Sequence[str]]]
 
 
 IxStorageVolumeLikeConfigs = IxStorageVolumeConfig | IxStorageNfsConfig | IxStorageCifsConfig | IxStorageTmpfsConfig
@@ -66,24 +76,24 @@ IxStorageLikeConfigs = IxStorageBindLikeConfigs | IxStorageVolumeLikeConfigs
 
 
 class IxStorage(TypedDict):
-    type: Literal["ix_volume", "host_path", "tmpfs", "volume", "anonymous", "temporary"]
-    read_only: NotRequired[bool]
+    type: ReadOnly[Literal["ix_volume", "host_path", "nfs", "cifs", "tmpfs", "volume", "anonymous", "temporary"]]
+    read_only: ReadOnly[NotRequired[bool]]
 
-    ix_volume_config: NotRequired[IxStorageIxVolumeConfig]
-    host_path_config: NotRequired[IxStorageHostPathConfig]
-    tmpfs_config: NotRequired[IxStorageTmpfsConfig]
-    volume_config: NotRequired[IxStorageVolumeConfig]
-    nfs_config: NotRequired[IxStorageNfsConfig]
-    cifs_config: NotRequired[IxStorageCifsConfig]
+    ix_volume_config: ReadOnly[NotRequired[IxStorageIxVolumeConfig]]
+    host_path_config: ReadOnly[NotRequired[IxStorageHostPathConfig]]
+    tmpfs_config: ReadOnly[NotRequired[IxStorageTmpfsConfig]]
+    volume_config: ReadOnly[NotRequired[IxStorageVolumeConfig]]
+    nfs_config: ReadOnly[NotRequired[IxStorageNfsConfig]]
+    cifs_config: ReadOnly[NotRequired[IxStorageCifsConfig]]
 
 
 class Storage:
-    def __init__(self, render_instance: "Render", container_instance: "Container"):
+    def __init__(self, render_instance: Render, container_instance: Container):
         self._container_instance = container_instance
         self._render_instance = render_instance
         self._volume_mounts: set[VolumeMount] = set()
 
-    def add(self, mount_path: str, config: "IxStorage"):
+    def add(self, mount_path: str, config: IxStorage):
         mount_path = valid_fs_path_or_raise(mount_path)
         if self.is_defined(mount_path):
             raise RenderError(f"Mount path [{mount_path}] already used for another volume mount")

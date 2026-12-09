@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .render import Render
-    from .storage import IxStorageBindLikeConfigs, IxStorageVolumeConfig
+    from .storage import IxStorageBindLikeConfigs, IxStorageCifsConfig, IxStorageNfsConfig, IxStorageVolumeConfig
 
 
 from .validations import valid_host_path_propagation
@@ -29,7 +29,9 @@ class BindMountType:
 
 
 class VolumeMountType:
-    def __init__(self, render_instance: "Render", config: "IxStorageVolumeConfig"):
+    def __init__(
+        self, render_instance: "Render", config: "IxStorageVolumeConfig | IxStorageNfsConfig | IxStorageCifsConfig"
+    ):
         self._render_instance = render_instance
         self.spec: dict = {}
 

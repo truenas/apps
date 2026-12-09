@@ -7,16 +7,16 @@ if TYPE_CHECKING:
 from .error import RenderError
 from .validations import is_truenas_system
 
-# Import based on system detection
+# Import based on system detection, truenas_api_client only exists on TrueNAS
 if is_truenas_system():
-    from truenas_api_client import Client as TrueNASClient
+    from truenas_api_client import Client as TrueNASClient  # pyright: ignore[reportMissingImports]
 
     try:
         # 25.04 and later
-        from truenas_api_client.exc import ValidationErrors
+        from truenas_api_client.exc import ValidationErrors  # pyright: ignore[reportMissingImports]
     except ImportError:
         # 24.10 and earlier
-        from truenas_api_client import ValidationErrors
+        from truenas_api_client import ValidationErrors  # pyright: ignore[reportMissingImports]
 else:
     # Mock classes for non-TrueNAS systems
     class TrueNASClient:
@@ -84,7 +84,7 @@ class TNClient:
             self.client.call("port.validate_port", f"render.{self._app_name}.schema", port, ip, None, True)
         except ValidationErrors as e:
             err_str = str(e)
-            conflict = [schema, err_str, 22]  # Errno 22 is EINVAL, which is what TrueNAS returns for port conflicts
+            conflict = (schema, err_str, 22)  # Errno 22 is EINVAL, which is what TrueNAS returns for port conflicts
             lines = self._get_err_lines([conflict])
             if lines:
                 # If there are conflicts, raise an error

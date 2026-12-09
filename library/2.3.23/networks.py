@@ -1,5 +1,6 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .render import Render
@@ -100,7 +101,7 @@ class NetworkConfig:
 
 
 class Network:
-    def __init__(self, name: str, config: dict = {}):
+    def __init__(self, name: str, config: Mapping[str, Any] = {}):
         self._name = name
         self._config = NetworkConfig(**config)
 
@@ -145,7 +146,7 @@ class ContainerNetworks:
         self._render_instance = render_instance
         self._networks: dict[str, ContainerNetwork] = {}
 
-    def add(self, container_name: str, net_name: str, config: dict = {}):
+    def add(self, container_name: str, net_name: str, config: Mapping[str, Any] = {}):
         if not self._render_instance.networks.exists(net_name):
             raise RenderError(
                 f"Network [{net_name}] must be first registered. "
@@ -224,7 +225,7 @@ class ContainerNetworks:
 
 
 class ContainerNetwork:
-    def __init__(self, name: str, config: dict = {}):
+    def __init__(self, name: str, config: Mapping[str, Any] = {}):
         self._name = name
         self._config = ContainerNetworkConfig(**config)
 

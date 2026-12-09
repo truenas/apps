@@ -1,6 +1,8 @@
+from collections.abc import Mapping
 import copy
 import os
 import sys
+from typing import Any
 
 from .configs import Configs
 from .container import Container
@@ -37,7 +39,7 @@ def install_render_error_hook():
 
 
 class Render:
-    def __init__(self, values):
+    def __init__(self, values: Mapping[str, Any]):
         # The template calls into the library from its first line to its last, so a RenderError can be
         # raised anywhere in between. The hook handles whatever is left uncaught when the render process ends.
         # A RenderError is a user facing configuration error: show only its message (no traceback) and exit
@@ -47,7 +49,7 @@ class Render:
         self._containers: dict[str, Container] = {}
         self.values = values
         # Make a copy after we inject the images
-        self._original_values: dict = copy.deepcopy(self.values)
+        self._original_values = copy.deepcopy(self.values)
 
         self.deps: Deps = Deps(self)
 

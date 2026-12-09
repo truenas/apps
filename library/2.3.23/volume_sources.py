@@ -2,7 +2,13 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .render import Render
-    from .storage import IxStorageHostPathConfig, IxStorageIxVolumeConfig, IxStorageVolumeConfig
+    from .storage import (
+        IxStorageCifsConfig,
+        IxStorageHostPathConfig,
+        IxStorageIxVolumeConfig,
+        IxStorageNfsConfig,
+        IxStorageVolumeConfig,
+    )
 
 from .error import RenderError
 from .formatter import get_hashed_name_for_volume
@@ -62,7 +68,7 @@ class IxVolumeSource:
 
 
 class CifsSource:
-    def __init__(self, render_instance: "Render", config: dict):
+    def __init__(self, render_instance: "Render", config: "IxStorageCifsConfig"):
         self._render_instance = render_instance
         self.source: str = ""
 
@@ -75,7 +81,7 @@ class CifsSource:
 
 
 class NfsSource:
-    def __init__(self, render_instance: "Render", config: dict):
+    def __init__(self, render_instance: "Render", config: "IxStorageNfsConfig"):
         self._render_instance = render_instance
         self.source: str = ""
 

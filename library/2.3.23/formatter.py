@@ -1,12 +1,14 @@
+from collections.abc import Mapping
 import hashlib
 import json
+from typing import Any
 
 
 def escape_dollar(text: str) -> str:
     return text.replace("$", "$$")
 
 
-def get_hashed_name_for_volume(prefix: str, config: dict):
+def get_hashed_name_for_volume(prefix: str, config: Mapping[str, Any]):
     config_hash = hashlib.sha256(json.dumps(config).encode("utf-8")).hexdigest()
     return f"{prefix}_{config_hash}"
 
