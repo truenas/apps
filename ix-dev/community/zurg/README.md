@@ -4,7 +4,7 @@
 with a dashboard to manage it. Plex, Jellyfin, Emby and Infuse read the folder like a normal drive, while
 the files stay on Real-Debrid and stream when played.
 
-With **Mount the Library** enabled, rclone mounts the library on a host path, so other apps on this system
-(Plex, Jellyfin) can add it as a library folder: give them the same host path as additional storage, and start them
-after zurg, so the mount is already in place when they start (restart them after zurg restarts).
+The Real-Debrid token seeds zurg's config.yml on the first start. zurg's other settings, a token
+changed later and an optional WebDAV login are in that file, also on the dashboard's Config page.
+To give a media server a folder to scan, mount the WebDAV folder (/dav/) with rclone.
 zurg is free, closed-source software.

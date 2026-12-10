@@ -23,50 +23,11 @@ questions:
           label: Real-Debrid API Token
           description: |
             Your token from https://real-debrid.com/apitoken.</br>
-            The token and the login below are written to config.yml at each start; zurg's other settings there are kept.
+            It is written to config.yml on the first start. To change it later, edit config.yml or use the dashboard's Config page.
           schema:
             type: string
             required: true
             private: true
-        - variable: username
-          label: Username (Optional)
-          description: |
-            A username for the WebDAV folder and the dashboard.</br>
-            Leave empty to allow access without a login.
-          schema:
-            type: string
-            default: ""
-        - variable: password
-          label: Password (Optional)
-          description: The password for the username above.
-          schema:
-            type: string
-            default: ""
-            private: true
-            show_if: [["username", "!=", ""]]
-            required: true
-        - variable: mount
-          label: Mount the Library
-          description: |
-            Mount the library on a host path with rclone, so other apps on this system,</br>
-            such as Plex or Jellyfin, can add it as a library folder.
-          schema:
-            type: dict
-            attrs:
-              - variable: enabled
-                label: Enabled
-                schema:
-                  type: boolean
-                  default: false
-              - variable: host_path
-                label: Mount Path
-                description: |
-                  An existing, empty directory on the host where the library will appear.</br>
-                  Give Plex or Jellyfin the same host path as additional storage.
-                schema:
-                  type: hostpath
-                  show_if: [["enabled", "=", true]]
-                  required: true
         - variable: additional_envs
           label: Additional Environment Variables
           description: Configure additional environment variables for zurg.
@@ -204,8 +165,6 @@ questions:
                                     enum:
                                       - value: zurg
                                         description: zurg
-                                      - value: rclone
-                                        description: rclone
                                 - variable: config
                                   label: Container Network Configuration
                                   schema:
@@ -262,7 +221,7 @@ questions:
       attrs:
         - variable: config
           label: zurg Config Storage
-          description: The path to store zurg's config.yml, library cache and logs.
+          description: The path to store zurg's config.yml.
           schema:
             type: dict
             attrs:
@@ -303,6 +262,82 @@ questions:
                         required: true
                         hidden: true
                         default: "config"
+                    - variable: acl_entries
+                      label: ACL Configuration
+                      schema:
+                        type: dict
+                        show_if: [["acl_enable", "=", true]]
+                        attrs: []
+              - variable: host_path_config
+                label: Host Path Configuration
+                schema:
+                  type: dict
+                  show_if: [["type", "=", "host_path"]]
+                  attrs:
+                    - variable: acl_enable
+                      label: Enable ACL
+                      description: Enable ACL for the storage.
+                      schema:
+                        type: boolean
+                        default: false
+                    - variable: acl
+                      label: ACL Configuration
+                      schema:
+                        type: dict
+                        show_if: [["acl_enable", "=", true]]
+                        attrs: []
+                        $ref:
+                          - "normalize/acl"
+                    - variable: path
+                      label: Host Path
+                      description: The host path to use for storage.
+                      schema:
+                        type: hostpath
+                        show_if: [["acl_enable", "=", false]]
+                        required: true
+        - variable: data
+          label: zurg Data Storage
+          description: The path to store zurg's library cache.
+          schema:
+            type: dict
+            attrs:
+              - variable: type
+                label: Type
+                description: |
+                  ixVolume: Is dataset created automatically by the system.</br>
+                  Host Path: Is a path that already exists on the system.
+                schema:
+                  type: string
+                  required: true
+                  default: "ix_volume"
+                  enum:
+                    - value: "host_path"
+                      description: Host Path (Path that already exists on the system)
+                    - value: "ix_volume"
+                      description: ixVolume (Dataset created automatically by the system)
+              - variable: ix_volume_config
+                label: ixVolume Configuration
+                description: The configuration for the ixVolume dataset.
+                schema:
+                  type: dict
+                  show_if: [["type", "=", "ix_volume"]]
+                  $ref:
+                    - "normalize/ix_volume"
+                  attrs:
+                    - variable: acl_enable
+                      label: Enable ACL
+                      description: Enable ACL for the storage.
+                      schema:
+                        type: boolean
+                        default: false
+                    - variable: dataset_name
+                      label: Dataset Name
+                      description: The name of the dataset to use for storage.
+                      schema:
+                        type: string
+                        required: true
+                        hidden: true
+                        default: "data"
                     - variable: acl_entries
                       label: ACL Configuration
                       schema:
@@ -526,8 +561,6 @@ questions:
                         enum:
                           - value: zurg
                             description: zurg
-                          - value: rclone
-                            description: rclone
 
   - variable: resources
     label: ""
