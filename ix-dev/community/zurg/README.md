@@ -1,6 +1,6 @@
 # zurg
 
-[zurg](https://github.com/debridmediamanager/zurg-public) serves a Real-Debrid library as a WebDAV folder,
+[zurg](https://zurg.debridmediamanager.com/) serves a Real-Debrid library as a WebDAV folder,
 with a dashboard to manage it. Plex, Jellyfin, Emby and Infuse read the folder like a normal drive, while
 the files stay on Real-Debrid and stream when played.
 
