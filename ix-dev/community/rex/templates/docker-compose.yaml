@@ -5,13 +5,23 @@
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {#
-  rex runs on host networking, as Plex does: the Plex apps find it by LAN
-  discovery, it announces its LAN address once claimed, and rex-addons reaches
-  it at 127.0.0.1. It always listens on 32400, the port the Plex apps expect.
+  On the host network rex listens on the configured port itself. On a container
+  network it listens on its usual port inside the container, the configured port is
+  published, and rex is told the LAN address Plex apps reach it at, since it only
+  sees the container's own address there.
 #}
-{% do c1.set_network_mode("host") %}
+{% if values.network.host_network %}
+  {% set rex_port = values.network.web_port.port_number %}
+  {% do c1.set_command(["--port", rex_port | string]) %}
+{% else %}
+  {% set rex_port = values.consts.internal_web_port %}
+  {% do c1.set_hostname(values.consts.rex_container_name) %}
+  {% do c1.add_port(values.network.web_port, {"container_port": rex_port}) %}
+  {% do c1.set_command(["--announce-url", values.network.announce_url]) %}
+{% endif %}
+
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
-{% do c1.healthcheck.set_test("http", {"port": values.consts.internal_web_port, "path": "/identity"}) %}
+{% do c1.healthcheck.set_test("http", {"port": rex_port, "path": "/identity"}) %}
 {% do c1.set_grace_period(30) %}
 {% do c1.environment.add_user_envs(values.rex.additional_envs) %}
 
@@ -20,12 +30,14 @@
 
 {% if values.rex.addons %}
   {#
-    rex-addons registers its addons with rex at 127.0.0.1:32400 and keeps its
-    settings page and API on 127.0.0.1:32410, reachable from this system only.
+    rex-addons shares rex's network, so each reaches the other at 127.0.0.1: rex-addons
+    registers its addons with rex there, and rex reads their bytes from it. Its settings
+    page and API stay on 127.0.0.1:32410.
   #}
   {% set c2 = tpl.add_container(values.consts.addons_container_name, "addons_image") %}
-  {% do c2.set_network_mode("host") %}
+  {% do c2.set_network_mode("service:" ~ values.consts.rex_container_name) %}
   {% do c2.set_user(values.run_as.user, values.run_as.group) %}
+  {% do c2.set_command(["--listen", "127.0.0.1:%d" | format(values.consts.addons_port), "--rex", "http://127.0.0.1:%d" | format(rex_port | int)]) %}
   {#
     The management API answers only requests whose Host header names
     127.0.0.1:32410, so the check sends the port with the host, which the
@@ -46,8 +58,10 @@
   {% endif %}
 {% endif %}
 
-{% do tpl.portals.add({"bind_mode": "published", "port_number": values.consts.internal_web_port}, {"path": "/web"}) %}
+{% do tpl.portals.add(values.network.web_port, {"path": "/web"}) %}
 
-{% do tpl.notes.declare_risk("host_network") %}
+{% if values.network.host_network %}
+  {% do tpl.notes.declare_risk("host_network") %}
+{% endif %}
 
 {{ tpl.render() | tojson }}
