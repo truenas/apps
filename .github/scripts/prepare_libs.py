@@ -4,6 +4,8 @@ Put the libraries the apps render with in place
 
 Copies each app's base library (library/<lib_version>) to templates/library/base_v<version> and its own
 library source (lib/) to templates/library/<train>/<app>/v<version>, the paths the renderer imports them from.
+The app library is also copied to templates/lib, the only place the native renderer reads it from (when it has an
+app.py, otherwise the app renders through Jinja). The nested copy is for the Jinja stub of older releases.
 Publish builds the same libraries into the trains itself, these copies are only for validating and rendering.
 lib_version_hash is left alone, so a library changed without updating it still fails the catalog validation.
 
@@ -25,7 +27,14 @@ from pathlib import Path
 import shutil
 import sys
 
-from common import APP_LIBRARY_SOURCE_DIR, APP_METADATA_FILE, APPS_ROOT_DIR, LIBRARY_DIR, read_yaml
+from common import (
+    APP_LIBRARY_SOURCE_DIR,
+    APP_METADATA_FILE,
+    APPS_ROOT_DIR,
+    LIBRARY_DIR,
+    NATIVE_APP_LIBRARY_DIR,
+    read_yaml,
+)
 from values_types import generate_values_types
 
 # Never part of a library, same as the catalog's hash generation and publish leave out
@@ -61,14 +70,18 @@ def prepare_app_libs(app_path: Path) -> None:
         if app_lib_path.is_dir():
             link_typing_alias(app_path, app_lib_path, base_lib_copy)
 
+    native_app_lib_path = app_path / NATIVE_APP_LIBRARY_DIR
+    shutil.rmtree(native_app_lib_path, ignore_errors=True)
     if app_lib_path.is_dir():
         train_lib_path = library_path / app_config["train"]
         shutil.rmtree(train_lib_path, ignore_errors=True)
+        # FIXME: Drop this copy once releases rendering through the Jinja stub are no longer supported
         shutil.copytree(
             app_lib_path,
             train_lib_path / app_config["name"] / f"v{app_config['version'].replace('.', '_')}",
             ignore=shutil.ignore_patterns(*EXCLUDED_NAMES, TYPING_ALIAS),
         )
+        shutil.copytree(app_lib_path, native_app_lib_path, ignore=shutil.ignore_patterns(*EXCLUDED_NAMES, TYPING_ALIAS))
 
 
 def main() -> None:
