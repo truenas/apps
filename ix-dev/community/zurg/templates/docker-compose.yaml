@@ -18,7 +18,8 @@
 {% endif %}
 
 {% do c1.environment.add_env("TOKEN", values.zurg.token) %}
-{% do c1.environment.add_env("LOG_LEVEL", "INFO") %}
+{# PORT takes precedence over the port in config.yml, so zurg always listens where it is published. #}
+{% do c1.environment.add_env("PORT", values.consts.internal_web_port) %}
 {% do c1.environment.add_user_envs(values.zurg.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port, {"container_port": values.consts.internal_web_port}) %}
@@ -31,8 +32,8 @@
 
 {# zurg creates these in its working directory, /app, which its user cannot write. #}
 {% for dir in ["logs", "dump", "strm", "bin"] %}
-  {% set temp = tpl.funcs.temp_config("zurg-" ~ dir) %}
-  {% do c1.add_storage("/app/" ~ dir, temp) %}
+  {% set temp = tpl.funcs.temp_config("zurg-%s"|format(dir)) %}
+  {% do c1.add_storage("/app/%s"|format(dir), temp) %}
   {% do perm_container.add_or_skip_action(dir, temp, perms_config) %}
 {% endfor %}
 
