@@ -5,19 +5,17 @@
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {#
-  On the host network rex listens on the configured port itself. On a container
-  network it listens on its usual port inside the container, the configured port is
-  published, and rex is told the LAN address Plex apps reach it at, since it only
-  sees the container's own address there.
+  rex listens on the configured port. On a container network that port is published,
+  and rex is told the LAN address Plex apps reach it at, since it only sees the
+  container's own address there.
 #}
+{% set rex_port = values.network.web_port.port_number %}
 {% if values.network.host_network %}
-  {% set rex_port = values.network.web_port.port_number %}
   {% do c1.set_command(["--port", rex_port | string]) %}
 {% else %}
-  {% set rex_port = values.consts.internal_web_port %}
   {% do c1.set_hostname(values.consts.rex_container_name) %}
-  {% do c1.add_port(values.network.web_port, {"container_port": rex_port}) %}
-  {% do c1.set_command(["--announce-url", values.network.announce_url]) %}
+  {% do c1.add_port(values.network.web_port) %}
+  {% do c1.set_command(["--port", rex_port | string, "--announce-url", values.network.announce_url]) %}
 {% endif %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
