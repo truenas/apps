@@ -5,7 +5,6 @@
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
-{# config.yml lives in the config storage; the first start creates it with TOKEN. #}
 {% do c1.set_command(["-c", "/config/config.yml"]) %}
 {#
   zurg serves only once Real-Debrid accepts the token, which CI cannot give it:
@@ -14,15 +13,14 @@
 {% if values.ci %}
   {% do c1.healthcheck.disable() %}
 {% else %}
-  {% do c1.healthcheck.set_test("curl", {"port": values.consts.internal_web_port, "path": "/http/version.txt"}) %}
+  {% do c1.healthcheck.set_test("curl", {"port": values.network.web_port.port_number, "path": "/http/version.txt"}) %}
 {% endif %}
 
 {% do c1.environment.add_env("TOKEN", values.zurg.token) %}
-{# PORT takes precedence over the port in config.yml, so zurg always listens where it is published. #}
-{% do c1.environment.add_env("PORT", values.consts.internal_web_port) %}
+{% do c1.environment.add_env("PORT", values.network.web_port.port_number) %}
 {% do c1.environment.add_user_envs(values.zurg.additional_envs) %}
 
-{% do c1.add_port(values.network.web_port, {"container_port": values.consts.internal_web_port}) %}
+{% do c1.add_port(values.network.web_port) %}
 
 {% do c1.add_storage("/config", values.storage.config) %}
 {% do perm_container.add_or_skip_action("config", values.storage.config, perms_config) %}
@@ -30,8 +28,8 @@
 {% do c1.add_storage("/app/data", values.storage.data) %}
 {% do perm_container.add_or_skip_action("data", values.storage.data, perms_config) %}
 
-{# zurg creates these in its working directory, /app, which its user cannot write. #}
 {% for dir in ["logs", "dump", "strm", "bin"] %}
+  {# zurg creates these in its working directory, /app, which its user cannot write. #}
   {% set temp = tpl.funcs.temp_config("zurg-%s"|format(dir)) %}
   {% do c1.add_storage("/app/%s"|format(dir), temp) %}
   {% do perm_container.add_or_skip_action(dir, temp, perms_config) %}
@@ -48,5 +46,6 @@
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
+{% do tpl.notes.declare_risk("host_network") %}
 
 {{ tpl.render() | tojson }}
