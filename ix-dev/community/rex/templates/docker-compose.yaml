@@ -4,18 +4,12 @@
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
-{#
-  rex listens on the configured port. On a container network that port is published,
-  and rex is told the LAN address Plex apps reach it at, since it only sees the
-  container's own address there.
-#}
 {% set rex_port = values.network.web_port.port_number %}
 {% if values.network.host_network %}
-  {% do c1.set_command(["--port", rex_port | string]) %}
+  {% do c1.set_command(["--port", rex_port]) %}
 {% else %}
   {% do c1.set_hostname(values.consts.rex_container_name) %}
-  {% do c1.add_port(values.network.web_port) %}
-  {% do c1.set_command(["--port", rex_port | string, "--announce-url", values.network.announce_url]) %}
+  {% do c1.set_command(["--port", rex_port, "--announce-url", values.network.announce_url]) %}
 {% endif %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
@@ -23,26 +17,27 @@
 {% do c1.set_grace_period(30) %}
 {% do c1.environment.add_user_envs(values.rex.additional_envs) %}
 
+{% do c1.add_port(values.network.web_port) %}
+
 {% do c1.add_storage("/config", values.storage.config) %}
 {% do perm_container.add_or_skip_action("config", values.storage.config, perms_config) %}
 
 {% if values.rex.addons %}
-  {#
-    rex-addons shares rex's network, so each reaches the other at 127.0.0.1: rex-addons
-    registers its addons with rex there, and rex reads their bytes from it. Its settings
-    page and API stay on 127.0.0.1:32410.
-  #}
   {% set c2 = tpl.add_container(values.consts.addons_container_name, "addons_image") %}
-  {% do c2.set_network_mode("service:" ~ values.consts.rex_container_name) %}
   {% do c2.set_user(values.run_as.user, values.run_as.group) %}
-  {% do c2.set_command(["--listen", "127.0.0.1:%d" | format(values.consts.addons_port), "--rex", "http://127.0.0.1:%d" | format(rex_port | int)]) %}
-  {#
-    The management API answers only requests whose Host header names
-    127.0.0.1:32410, so the check sends the port with the host, which the
-    library's http test leaves out.
-  #}
-  {% set addons_hc = "{ printf \"GET /api/status HTTP/1.1\\r\\nHost: 127.0.0.1:%d\\r\\nConnection: close\\r\\n\\r\\n\" >&0; grep \"HTTP\" | grep -q \"200\"; } 0<>/dev/tcp/127.0.0.1/%d" | format(values.consts.addons_port, values.consts.addons_port) %}
-  {% do c2.healthcheck.set_custom_test(["CMD", "bash", "-c", addons_hc]) %}
+  {% if values.network.host_network %}
+    {% do c2.set_command([
+      "--listen", "127.0.0.1:%d"|format(values.consts.addons_port),
+      "--rex", "http://127.0.0.1:%d"|format(rex_port),
+    ]) %}
+  {% else %}
+    {% do c2.set_command([
+      "--listen", "0.0.0.0:%d"|format(values.consts.addons_port),
+      "--advertise", "http://%s:%d"|format(values.consts.addons_container_name, values.consts.addons_port),
+      "--rex", "http://%s:%d"|format(values.consts.rex_container_name, rex_port),
+    ]) %}
+  {% endif %}
+  {% do c2.healthcheck.set_test("tcp", {"port": values.consts.addons_port}) %}
   {% do c2.add_storage("/data", values.storage.addons_data) %}
   {% do perm_container.add_or_skip_action("addons_data", values.storage.addons_data, perms_config) %}
   {% do c2.depends.add_dependency(values.consts.rex_container_name, "service_healthy") %}
@@ -58,8 +53,6 @@
 
 {% do tpl.portals.add(values.network.web_port, {"path": "/web"}) %}
 
-{% if values.network.host_network %}
-  {% do tpl.notes.declare_risk("host_network") %}
-{% endif %}
+{% do tpl.notes.declare_risk("host_network") %}
 
 {{ tpl.render() | tojson }}
