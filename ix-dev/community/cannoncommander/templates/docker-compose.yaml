@@ -1,0 +1,40 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+
+{% set c1 = tpl.add_container(values.consts.cannoncommander_container_name, "image") %}
+{% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
+{% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
+
+{% do c1.add_caps(["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]) %}
+{% do c1.healthcheck.set_test("curl", {"port": 80, "path": "/health"}) %}
+
+{% if values.cannoncommander.enable_fuse %}
+  {% do c1.add_caps(["SYS_ADMIN"]) %}
+  {% do c1.devices.add_device("/dev/fuse", "/dev/fuse") %}
+  {% do c1.add_security_opt("apparmor", "unconfined") %}
+  {# rclone mounts through the setuid fusermount3, which no-new-privileges blocks for the non-root user #}
+  {% do c1.remove_security_opt("no-new-privileges") %}
+{% endif %}
+
+{% do c1.environment.add_user_envs(values.cannoncommander.additional_envs) %}
+
+{% do c1.add_port(values.network.web_port, {"container_port": 80}) %}
+
+{% do c1.add_storage("/config", values.storage.config) %}
+{% do perm_container.add_or_skip_action("config", values.storage.config, perms_config) %}
+
+{% for store in values.storage.additional_storage %}
+  {% do c1.add_storage(store.mount_path, store) %}
+  {% do perm_container.add_or_skip_action(store.mount_path, store, perms_config) %}
+{% endfor %}
+
+{% if perm_container.has_actions() %}
+  {% do perm_container.activate() %}
+  {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+{% endif %}
+
+{% do tpl.portals.add(values.network.web_port) %}
+
+{% do tpl.notes.declare_risk("host_capabilities") %}
+{% do tpl.notes.declare_risk("security_profiles") %}
+
+{{ tpl.render() | tojson }}
