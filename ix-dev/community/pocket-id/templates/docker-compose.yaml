@@ -8,10 +8,8 @@
 {% do c1.set_read_only(true) %}
 {% do c1.healthcheck.set_custom_test(["CMD", "/app/pocket-id", "healthcheck"]) %}
 {% do c1.environment.add_env("PORT", values.network.web_port.port_number) %}
-{% do c1.environment.add_env("DB_PROVIDER", "sqlite") %}
-{% do c1.environment.add_env("DB_CONNECTION_STRING", "file:%s/pocket-id.db?_pragma=journal_mode(WAL)&_pragma=busy_timeout(2500)&_txlock=immediate"|format(values.consts.data_path)) %}
+{% do c1.environment.add_env("DB_CONNECTION_STRING", "file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(2500)&_txlock=immediate"|format(values.consts.data_path)) %}
 {% do c1.environment.add_env("UPLOAD_PATH", "%s/uploads"|format(values.consts.data_path)) %}
-{% do c1.environment.add_env("KEYS_PATH", "%s/keys"|format(values.consts.data_path)) %}
 {% do c1.environment.add_env("GEOLITE_DB_PATH", "%s/GeoLite2-City.mmdb"|format(values.consts.data_path)) %}
 {% do c1.environment.add_env("APP_URL", values.pocket_id.app_url.rstrip("/")) %}
 {% do c1.environment.add_env("TRUST_PROXY", values.pocket_id.trust_proxy) %}
@@ -22,6 +20,8 @@
 
 {% do c1.add_storage("/app/data", values.storage.data) %}
 {% do perm_container.add_or_skip_action("data", values.storage.data, perms_config) %}
+{# The v2 -> v3 database upgrade tool is downloaded to and executed from the cache path #}
+{% do c1.add_storage("/app/cache", {"type": "tmpfs", "tmpfs_config": {"exec": true, "uid": values.run_as.user, "gid": values.run_as.group}}) %}
 
 {% for store in values.storage.additional_storage %}
   {% do c1.add_storage(store.mount_path, store) %}
@@ -34,7 +34,6 @@
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
-{% do tpl.portals.add(values.network.web_port, {"name": "Setup", "path": "/setup"}) %}
 
 {% do tpl.notes.declare_risk("host_network") %}
 
