@@ -1,0 +1,58 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+
+{% set c1 = tpl.add_container(values.consts.rex_container_name, "image") %}
+{% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
+{% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
+
+{% set rex_port = values.network.web_port.port_number %}
+{% if values.network.host_network %}
+  {% do c1.set_command(["--port", rex_port]) %}
+{% else %}
+  {% do c1.set_hostname(values.consts.rex_container_name) %}
+  {% do c1.set_command(["--port", rex_port, "--announce-url", values.network.announce_url]) %}
+{% endif %}
+
+{% do c1.set_user(values.run_as.user, values.run_as.group) %}
+{% do c1.healthcheck.set_test("http", {"port": rex_port, "path": "/identity"}) %}
+{% do c1.set_grace_period(30) %}
+{% do c1.environment.add_user_envs(values.rex.additional_envs) %}
+
+{% do c1.add_port(values.network.web_port) %}
+
+{% do c1.add_storage("/config", values.storage.config) %}
+{% do perm_container.add_or_skip_action("config", values.storage.config, perms_config) %}
+
+{% if values.rex.addons %}
+  {% set c2 = tpl.add_container(values.consts.addons_container_name, "addons_image") %}
+  {% do c2.set_user(values.run_as.user, values.run_as.group) %}
+  {% if values.network.host_network %}
+    {% do c2.set_command([
+      "--listen", "127.0.0.1:%d"|format(values.consts.addons_port),
+      "--rex", "http://127.0.0.1:%d"|format(rex_port),
+    ]) %}
+  {% else %}
+    {% do c2.set_command([
+      "--listen", "0.0.0.0:%d"|format(values.consts.addons_port),
+      "--advertise", "http://%s:%d"|format(values.consts.addons_container_name, values.consts.addons_port),
+      "--rex", "http://%s:%d"|format(values.consts.rex_container_name, rex_port),
+    ]) %}
+  {% endif %}
+  {% do c2.healthcheck.set_test("tcp", {"port": values.consts.addons_port}) %}
+  {% do c2.add_storage("/data", values.storage.addons_data) %}
+  {% do perm_container.add_or_skip_action("addons_data", values.storage.addons_data, perms_config) %}
+  {% do c2.depends.add_dependency(values.consts.rex_container_name, "service_healthy") %}
+{% endif %}
+
+{% if perm_container.has_actions() %}
+  {% do perm_container.activate() %}
+  {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% if values.rex.addons %}
+    {% do c2.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% endif %}
+{% endif %}
+
+{% do tpl.portals.add(values.network.web_port, {"path": "/web"}) %}
+
+{% do tpl.notes.declare_risk("host_network") %}
+
+{{ tpl.render() | tojson }}
