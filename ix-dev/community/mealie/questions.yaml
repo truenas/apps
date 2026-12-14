@@ -29,6 +29,22 @@ questions:
     schema:
       type: dict
       attrs:
+        - variable: db_engine
+          label: Database Engine
+          description: |
+            The database Mealie uses. It is set at install and cannot be changed later.</br>
+            SQLite stores the database in the Mealie Data Storage and runs no Postgres container.</br>
+            To switch engines, install a new Mealie app and move your data with Mealie's backup and restore.
+          schema:
+            type: string
+            immutable: true
+            default: postgres
+            required: true
+            enum:
+              - value: postgres
+                description: Postgres
+              - value: sqlite
+                description: SQLite
         - variable: postgres_image_selector
           label: Postgres Image (CAUTION)
           description: |
@@ -40,6 +56,7 @@ questions:
             If something goes wrong, you will have to restore from backup.
           schema:
             type: string
+            show_if: [["db_engine", "=", "postgres"]]
             default: postgres_18_image
             required: true
             enum:
@@ -51,9 +68,9 @@ questions:
           label: Database Password
           schema:
             type: string
+            show_if: [["db_engine", "=", "postgres"]]
             default: ""
             private: true
-            required: true
         - variable: allow_signup
           label: Allow Signup
           description: Allow users to signup for Mealie.
@@ -205,7 +222,9 @@ questions:
                         required: true
                     - variable: containers
                       label: Containers
-                      description: The containers to add to this network.
+                      description: |
+                        The containers to add to this network.</br>
+                        With the SQLite engine, there is no postgres container: a network set on it is ignored.
                       schema:
                         type: list
                         items:
@@ -223,7 +242,7 @@ questions:
                                       - value: mealie
                                         description: mealie
                                       - value: postgres
-                                        description: postgres
+                                        description: postgres (Postgres engine only)
                                 - variable: config
                                   label: Container Network Configuration
                                   schema:
@@ -356,8 +375,11 @@ questions:
                         show_if: [["acl_enable", "=", false]]
                         required: true
         - variable: postgres_data
-          label: Mealie Postgres Data Storage
-          description: The path to store Mealie Postgres Data.
+          label: Mealie Postgres Data Storage (Postgres only)
+          description: |
+            The path to store Mealie Postgres Data.</br>
+            Ignored when the Database Engine is SQLite: nothing is mounted from it.</br>
+            With SQLite, leave the default ixVolume.
           schema:
             type: dict
             attrs:
@@ -623,7 +645,9 @@ questions:
                   required: true
               - variable: containers
                 label: Containers
-                description: Containers where the label should be applied
+                description: |
+                  Containers where the label should be applied.</br>
+                  With the SQLite engine, do not select the postgres container: a label on it stops the app from deploying.
                 schema:
                   type: list
                   items:
@@ -636,7 +660,7 @@ questions:
                           - value: mealie
                             description: mealie
                           - value: postgres
-                            description: postgres
+                            description: postgres (Postgres engine only)
   - variable: resources
     label: ""
     group: Resources Configuration
