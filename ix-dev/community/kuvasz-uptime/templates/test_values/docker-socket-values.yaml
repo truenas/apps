@@ -1,0 +1,62 @@
+resources:
+  limits:
+    cpus: 1.0
+    memory: 768
+
+TZ: Etc/UTC
+
+kuvasz:
+  postgres_image_selector: postgres_18_image
+  db_password: secret
+  auth_method: password
+  admin_user: admin
+  admin_password: SuperSecretPassword
+  api_key: ThisIsAVerySecureApiKey
+  mcp_api_key: ThisIsAVerySecureMcpKey
+  mount_docker_socket: true
+  extra_config: |
+    integrations:
+      discord:
+        - name: "alerts"
+          webhook-url: "${KUVASZ_TEST_DISCORD_WEBHOOK}"
+    docker-hosts:
+      - name: "local"
+        url: "unix:///var/run/docker.sock"
+    http-monitors:
+      - name: "example"
+        url: "${KUVASZ_TEST_URL}"
+        uptime-check-interval: 60
+        integrations:
+          - "discord:alerts"
+  additional_envs:
+    - name: KUVASZ_TEST_URL
+      value: https://example.com
+    - name: KUVASZ_TEST_DISCORD_WEBHOOK
+      value: https://discord.com/api/webhooks/000000000000000000/not-a-real-token
+
+run_as:
+  user: 568
+  group: 568
+
+network:
+  web_port:
+    bind_mode: published
+    port_number: 8081
+  networks: []
+
+ix_volumes:
+  config: /opt/tests/mnt/kuvasz-uptime/config
+  postgres_data: /opt/tests/mnt/kuvasz-uptime/postgres_data
+
+storage:
+  config:
+    type: ix_volume
+    ix_volume_config:
+      dataset_name: config
+      create_host_path: true
+  postgres_data:
+    type: ix_volume
+    ix_volume_config:
+      dataset_name: postgres_data
+      create_host_path: true
+  additional_storage: []
