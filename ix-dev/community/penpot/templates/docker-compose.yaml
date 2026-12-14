@@ -88,15 +88,18 @@
   {% if flag.name.startswith("enable-") or flag.name.startswith("disable-") %}
     {% do tpl.funcs.fail("Flag name [%s] cannot start with [enable-] or [disable-], use the checkbox instead."|format(flag.name)) %}
   {% endif %}
+  {% if flag.name == "admin-console" %}
+    {% do tpl.funcs.fail("Flag [admin-console] is managed by the app and cannot be set.") %}
+  {% endif %}
 
   {% do flags.x.append("%s-%s"|format("enable" if flag.enable else "disable", flag.name)) %}
 {% endfor %}
+{# Enabled by default upstream since 2.20.0, requires the closed-source admin-console service #}
+{% do flags.x.append("disable-admin-console") %}
 
-{% if flags.x %}
-  {% do backend.environment.add_env("PENPOT_FLAGS", " ".join(flags.x)) %}
-  {% do frontend.environment.add_env("PENPOT_FLAGS", " ".join(flags.x)) %}
-  {% do exporter.environment.add_env("PENPOT_FLAGS", " ".join(flags.x)) %}
-{% endif %}
+{% do backend.environment.add_env("PENPOT_FLAGS", " ".join(flags.x)) %}
+{% do frontend.environment.add_env("PENPOT_FLAGS", " ".join(flags.x)) %}
+{% do exporter.environment.add_env("PENPOT_FLAGS", " ".join(flags.x)) %}
 
 {% do frontend.add_port(values.network.web_port, {"container_port": values.consts.frontend_port}) %}
 
