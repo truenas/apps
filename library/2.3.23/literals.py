@@ -28,7 +28,7 @@ PostgresUrlVariant = Literal[
     "dotnet_pgsql",
     "host_port",
 ]
-MariadbUrlVariant = Literal["jdbc"]
+MariadbUrlVariant = Literal["mysql", "jdbc"]
 RedisUrlVariant = Literal["redis", "dotnet_redis"]
 MongodbUrlVariant = Literal["mongodb", "host_port"]
 HealthcheckVariant = Literal[

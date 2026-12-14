@@ -84,7 +84,8 @@ class RedisContainer:
     def get_port(self):
         return self._config.get("port") or 6379
 
-    def get_url(self, variant: RedisUrlVariant):
+    def get_url(self, variant: RedisUrlVariant, db: int | None = None):
+        """[db] selects the logical database, the server's default of 16 allows 0-15."""
         addr = f"{self._name}:{self.get_port()}"
         raw_password = self._config["password"]
         password = urllib.parse.quote_plus(raw_password)
@@ -93,9 +94,13 @@ class RedisContainer:
             # StackExchange.Redis splits its configuration string on commas
             raise RenderError("Password cannot contain [,] for Dotnet Redis Password")
 
+        if db is not None and (not isinstance(db, int) or isinstance(db, bool) or not 0 <= db <= 15):
+            raise RenderError(f"Expected [db] to be an integer between 0 and 15, got [{db}]")
+
         urls: dict[RedisUrlVariant, str] = {
-            "redis": f"redis://default:{password}@{addr}",
-            "dotnet_redis": f"{addr},password={raw_password},abortConnect=false",
+            "redis": f"redis://default:{password}@{addr}" + (f"/{db}" if db is not None else ""),
+            "dotnet_redis": f"{addr},password={raw_password},abortConnect=false"
+            + (f",defaultDatabase={db}" if db is not None else ""),
         }
 
         if variant not in urls:

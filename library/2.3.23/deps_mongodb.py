@@ -43,7 +43,7 @@ class MongoDBContainer:
             group = run_as["group"] or group  # Avoids running as root
 
         c.set_user(user, group)
-        c.healthcheck.set_test("mongodb", {"db": config["database"]})
+        c.healthcheck.set_test("mongodb", {"db": config["database"], "port": self.get_port()})
         c.remove_devices()
         c.set_grace_period(60)
         c.add_storage(self._data_dir, config["volume"])
@@ -78,7 +78,8 @@ class MongoDBContainer:
         return repo
 
     def get_port(self):
-        return self._config.get("port") or 27017
+        # mongod is not given a port, so it always listens on its default
+        return 27017
 
     def get_url(self, variant: MongodbUrlVariant):
         user = urllib.parse.quote_plus(self._config["user"])
@@ -88,7 +89,8 @@ class MongoDBContainer:
         db = self._config["database"]
 
         urls: dict[MongodbUrlVariant, str] = {
-            "mongodb": f"mongodb://{creds}@{addr}/{db}",
+            # The user is created as a root user, which lives in the admin database
+            "mongodb": f"mongodb://{creds}@{addr}/{db}?authSource=admin",
             "host_port": addr,
         }
 

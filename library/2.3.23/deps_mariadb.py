@@ -1,4 +1,5 @@
 from typing import TYPE_CHECKING, NotRequired, TypedDict
+import urllib.parse
 
 if TYPE_CHECKING:
     from .render import Render
@@ -74,9 +75,13 @@ class MariadbContainer:
         return repo
 
     def get_url(self, variant: MariadbUrlVariant):
+        user = urllib.parse.quote_plus(self._config["user"])
+        password = urllib.parse.quote_plus(self._config["password"])
         addr = f"{self._name}:{self.get_port()}"
+        db = self._config["database"]
         urls: dict[MariadbUrlVariant, str] = {
-            "jdbc": f"jdbc:mariadb://{addr}/{self._config['database']}",
+            "mysql": f"mysql://{user}:{password}@{addr}/{db}",
+            "jdbc": f"jdbc:mariadb://{addr}/{db}",
         }
 
         if variant not in urls:
