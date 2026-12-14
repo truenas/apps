@@ -21,7 +21,7 @@ questions:
       attrs:
         - variable: api_key
           label: API Key
-          description: Required Bearer credential for the API and Web UI. Use a long random value and store it securely.
+          description: Required Bearer credential for machine clients. Use a long random value and store it securely.
           schema:
             type: string
             min_length: 32
@@ -34,12 +34,24 @@ questions:
             type: string
             default: ""
             private: true
+        - variable: https_host
+          label: Dedicated HTTPS proxy hostname
+          description: Hostname only. Configure TLS on port 443 and forward the original Host and scheme.
+          schema:
+            type: string
+            required: true
+        - variable: proxy_peer
+          label: Trusted reverse proxy IP address
+          description: Set the direct proxy IP. Do not trust all peers.
+          schema:
+            type: string
+            required: true
         - variable: watch_enabled
           label: Filesystem Watcher
           description: Watch external Markdown changes. Startup synchronization still reconciles changes made while VaultBridge is stopped.
           schema:
             type: boolean
-            default: false
+            default: true
         - variable: watch_debounce_seconds
           label: Watcher Debounce Seconds
           description: Seconds used to coalesce filesystem event bursts before queuing semantic refresh work.
@@ -408,8 +420,125 @@ questions:
                         type: hostpath
                         show_if: [["acl_enable", "=", false]]
                         required: true
+        - variable: state
+          label: Administrator and workspace state
+          description: Required durable private directory. Keep continuity outside database rollback snapshots.
+          schema:
+            type: dict
+            attrs:
+              - variable: type
+                label: Type
+                description: |
+                  ixVolume: Is dataset created automatically by the system.</br>
+                  Host Path: Is a path that already exists on the system.
+                schema:
+                  type: string
+                  required: true
+                  default: "ix_volume"
+                  enum:
+                    - value: "host_path"
+                      description: Host Path (Path that already exists on the system)
+                    - value: "ix_volume"
+                      description: ixVolume (Dataset created automatically by the system)
+              - variable: ix_volume_config
+                label: ixVolume Configuration
+                description: The configuration for the ixVolume dataset.
+                schema:
+                  type: dict
+                  show_if: [["type", "=", "ix_volume"]]
+                  $ref:
+                    - "normalize/ix_volume"
+                  attrs:
+                    - variable: acl_enable
+                      label: Enable ACL
+                      description: Enable ACL for the storage.
+                      schema:
+                        type: boolean
+                        default: false
+                    - variable: dataset_name
+                      label: Dataset Name
+                      description: The name of the dataset to use for storage.
+                      schema:
+                        type: string
+                        required: true
+                        hidden: true
+                        default: "state"
+                    - variable: acl_entries
+                      label: ACL Configuration
+                      schema:
+                        type: dict
+                        show_if: [["acl_enable", "=", true]]
+                        attrs: []
+              - variable: host_path_config
+                label: Host Path Configuration
+                schema:
+                  type: dict
+                  show_if: [["type", "=", "host_path"]]
+                  attrs:
+                    - variable: acl_enable
+                      label: Enable ACL
+                      description: Enable ACL for the storage.
+                      schema:
+                        type: boolean
+                        default: false
+                    - variable: acl
+                      label: ACL Configuration
+                      schema:
+                        type: dict
+                        show_if: [["acl_enable", "=", true]]
+                        attrs: []
+                        $ref:
+                          - "normalize/acl"
+                    - variable: path
+                      label: Host Path
+                      description: The host path to use for storage.
+                      schema:
+                        type: hostpath
+                        show_if: [["acl_enable", "=", false]]
+                        required: true
+        - variable: continuity
+          label: Account continuity guard
+          description: A private Host Path outside the app-managed datasets and state rollback snapshots.
+          schema:
+            type: dict
+            attrs:
+              - variable: type
+                label: Type
+                schema:
+                  type: string
+                  default: host_path
+                  hidden: true
+                  enum:
+                    - value: host_path
+                      description: Host Path
+              - variable: host_path_config
+                label: Host Path Configuration
+                schema:
+                  type: dict
+                  attrs:
+                    - variable: acl_enable
+                      label: Enable ACL
+                      schema:
+                        type: boolean
+                        default: false
+                    - variable: acl
+                      label: ACL Configuration
+                      schema:
+                        type: dict
+                        show_if: [["acl_enable", "=", true]]
+                        attrs: []
+                        $ref:
+                          - "normalize/acl"
+                    - variable: path
+                      label: Host Path
+                      description: The precreated continuity directory, writable by the app user.
+                      schema:
+                        type: hostpath
+                        show_if: [["acl_enable", "=", false]]
+                        required: true
         - variable: additional_storage
           label: Additional Storage
+          description: Mount the operator directory read-only at /operator for the storage identity receipt.
           schema:
             type: list
             default: []
