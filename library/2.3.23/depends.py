@@ -15,7 +15,7 @@ class Depends:
 
     def add_dependency(self, name: str, condition: DependCondition):
         condition = valid_depend_condition_or_raise(condition)
-        if name in self._dependencies.keys():
+        if name in self._dependencies:
             raise RenderError(f"Dependency [{name}] already added")
         if name not in self._render_instance.container_names():
             raise RenderError(

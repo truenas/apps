@@ -22,7 +22,12 @@ SUPPORTED_REPOS = ["valkey/valkey", "ghcr.io/valkey-io/valkey"]
 
 class RedisContainer:
     def __init__(
-        self, render_instance: "Render", name: str, image: str, config: RedisConfig, perms_instance: PermsContainer
+        self,
+        render_instance: "Render",
+        name: str,
+        image: str,
+        config: RedisConfig,
+        perms_instance: PermsContainer,
     ):
         self._render_instance = render_instance
         self._name = name
@@ -46,10 +51,9 @@ class RedisContainer:
         c.set_user(user, group)
         c.remove_devices()
         c.set_grace_period(60)
-        c.healthcheck.set_test("redis", {"port": port})
+        c.healthcheck.set_test("redis", {"port": port, "password": config["password"]})
 
         c.environment.add_env("REDIS_PASSWORD", config["password"])
-        c.environment.add_env("REDISCLI_AUTH", config["password"])
         # The config goes to the server on stdin, so the password is in no process arguments.
         # The image's entrypoint (tini) keeps its arguments, which every user on the host can read.
         # The image's entrypoint execs a command that is not an option as is.
@@ -63,7 +67,9 @@ class RedisContainer:
 
         c.add_storage("/data", config["volume"])
         perms_instance.add_or_skip_action(
-            f"{self._name}_redis_data", config["volume"], {"uid": user, "gid": group, "mode": "check"}
+            f"{self._name}_redis_data",
+            config["volume"],
+            {"uid": user, "gid": group, "mode": "check"},
         )
 
         # Store container for further configuration

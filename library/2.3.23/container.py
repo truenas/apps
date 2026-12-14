@@ -447,6 +447,8 @@ class Container:
         if self.deploy.has_deploy():
             result["deploy"] = self.deploy.render()
 
+        # Only the envs of the test that is active now, set as a whole so rendering again does not duplicate them
+        self.environment._set_healthcheck_envs(self.healthcheck.get_env())
         if self.environment.has_variables():
             result["environment"] = self.environment.render()
 

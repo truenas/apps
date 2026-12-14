@@ -18,6 +18,8 @@ class Environment:
         self._auto_variables: dict[str, Any] = {}
         # Stores variables that are added by the application developer
         self._app_dev_variables: dict[str, Any] = {}
+        # Stores variables the healthcheck's test needs (set by the container when it renders)
+        self._healthcheck_variables: dict[str, Any] = {}
 
         self._skip_generic_variables: bool = render_instance.values.get("skip_generic_variables", False)
         self._skip_id_variables: bool = render_instance.values.get("skip_id_variables", False)
@@ -63,7 +65,7 @@ class Environment:
         return value
 
     def remove_auto_env(self, name: str):
-        if name in self._auto_variables.keys():
+        if name in self._auto_variables:
             del self._auto_variables[name]
             return
         raise RenderError(f"Environment variable [{name}] is not defined.")
@@ -71,24 +73,33 @@ class Environment:
     def add_env(self, name: str, value: Any):
         if not name:
             raise RenderError(f"Environment variable name cannot be empty. [{name}]")
-        if name in self._app_dev_variables.keys():
+        if name in self._app_dev_variables:
             raise RenderError(
                 f"Found duplicate environment variable [{name}] in application developer environment variables."
             )
         self._app_dev_variables[name] = value
 
+    def _set_healthcheck_envs(self, env: Mapping[str, Any]):
+        # Replaced as a whole, so only the envs of the test that is active at render time are added
+        self._healthcheck_variables = dict(env)
+
     def add_user_envs(self, user_env: Sequence[Mapping[str, Any]]):
         for item in user_env:
             if not item.get("name"):
                 raise RenderError(f"Environment variable name cannot be empty. [{item}]")
-            if item["name"] in self._user_vars.keys():
+            if item["name"] in self._user_vars:
                 raise RenderError(
                     f"Found duplicate environment variable [{item['name']}] in user environment variables."
                 )
             self._user_vars[item["name"]] = item.get("value")
 
     def has_variables(self):
-        return len(self._auto_variables) > 0 or len(self._user_vars) > 0 or len(self._app_dev_variables) > 0
+        return (
+            len(self._auto_variables) > 0
+            or len(self._user_vars) > 0
+            or len(self._app_dev_variables) > 0
+            or len(self._healthcheck_variables) > 0
+        )
 
     def render(self):
         result: dict[str, str] = {}
@@ -99,17 +110,28 @@ class Environment:
         # Track defined keys for faster lookup
         defined_keys = set(result.keys())
 
-        # Add envs from application developer (prohibit overwriting auto variables)
-        for k, v in self._app_dev_variables.items():
+        # Add envs the healthcheck needs (prohibit overwriting auto variables)
+        for k, v in self._healthcheck_variables.items():
             if k in defined_keys:
                 raise RenderError(f"Environment variable [{k}] is already defined automatically from the library.")
             result[k] = self._format_value(v)
             defined_keys.add(k)
 
-        # Add envs from user (prohibit overwriting app developer envs and auto variables)
+        # Add envs from application developer (prohibit overwriting auto and healthcheck variables)
+        for k, v in self._app_dev_variables.items():
+            if k in self._auto_variables:
+                raise RenderError(f"Environment variable [{k}] is already defined automatically from the library.")
+            if k in self._healthcheck_variables:
+                raise RenderError(f"Environment variable [{k}] is already defined from the healthcheck.")
+            result[k] = self._format_value(v)
+            defined_keys.add(k)
+
+        # Add envs from user (prohibit overwriting app developer envs, auto and healthcheck variables)
         for k, v in self._user_vars.items():
             if k in self._auto_variables:
                 raise RenderError(f"Environment variable [{k}] is already defined automatically from the library.")
+            if k in self._healthcheck_variables:
+                raise RenderError(f"Environment variable [{k}] is already defined from the healthcheck.")
             if k in defined_keys:
                 raise RenderError(f"Environment variable [{k}] is already defined from the application developer.")
             result[k] = self._format_value(v)

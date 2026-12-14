@@ -633,15 +633,7 @@ def test_add_mariadb(mock_values):
     assert output["services"]["mariadb_container"]["deploy"]["resources"]["limits"]["cpus"] == "2.0"
     assert output["services"]["mariadb_container"]["deploy"]["resources"]["limits"]["memory"] == "4096M"
     assert output["services"]["mariadb_container"]["healthcheck"] == {
-        "test": [
-            "CMD",
-            "mariadb-admin",
-            "--user=root",
-            "--host=127.0.0.1",
-            "--port=3307",
-            "--password=test_password",
-            "ping",
-        ],
+        "test": ["CMD", "mariadb-admin", "--user=root", "--host=127.0.0.1", "--port=3307", "ping"],
         "interval": "30s",
         "timeout": "5s",
         "retries": 5,
@@ -665,6 +657,7 @@ def test_add_mariadb(mock_values):
         "MARIADB_USER": "test_user",
         "MARIADB_PASSWORD": "test_password",
         "MARIADB_ROOT_PASSWORD": "test_password",
+        "MYSQL_PWD": "test_password",
         "MARIADB_DATABASE": "test_database",
         "MARIADB_AUTO_UPGRADE": "true",
     }
