@@ -6,6 +6,7 @@ if TYPE_CHECKING:
 
 from .deps_perms import PermsContainer
 from .error import RenderError
+from .literals import MariadbUrlVariant
 from .validations import valid_port_or_raise
 
 
@@ -72,9 +73,9 @@ class MariadbContainer:
             raise RenderError(f"Unsupported repo [{repo}] for mariadb. Supported repos: {', '.join(SUPPORTED_REPOS)}")
         return repo
 
-    def get_url(self, variant: str):
+    def get_url(self, variant: MariadbUrlVariant):
         addr = f"{self._name}:{self.get_port()}"
-        urls = {
+        urls: dict[MariadbUrlVariant, str] = {
             "jdbc": f"jdbc:mariadb://{addr}/{self._config['database']}",
         }
 

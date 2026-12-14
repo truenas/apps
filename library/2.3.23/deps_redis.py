@@ -7,6 +7,7 @@ if TYPE_CHECKING:
 
 from .deps_perms import PermsContainer
 from .error import RenderError
+from .literals import RedisUrlVariant
 from .validations import valid_port_or_raise, valid_redis_password_or_raise
 
 
@@ -83,7 +84,7 @@ class RedisContainer:
     def get_port(self):
         return self._config.get("port") or 6379
 
-    def get_url(self, variant: str):
+    def get_url(self, variant: RedisUrlVariant):
         addr = f"{self._name}:{self.get_port()}"
         raw_password = self._config["password"]
         password = urllib.parse.quote_plus(raw_password)
@@ -92,7 +93,7 @@ class RedisContainer:
             # StackExchange.Redis splits its configuration string on commas
             raise RenderError("Password cannot contain [,] for Dotnet Redis Password")
 
-        urls = {
+        urls: dict[RedisUrlVariant, str] = {
             "redis": f"redis://default:{password}@{addr}",
             "dotnet_redis": f"{addr},password={raw_password},abortConnect=false",
         }

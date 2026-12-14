@@ -4,6 +4,7 @@ if TYPE_CHECKING:
     from .render import Render
 
 from .error import RenderError
+from .literals import PortProtocol
 from .validations import valid_port_or_raise, valid_port_protocol_or_raise
 
 
@@ -12,7 +13,7 @@ class Expose:
         self._render_instance = render_instance
         self._ports: set[str] = set()
 
-    def add_port(self, port: int, protocol: str = "tcp"):
+    def add_port(self, port: int, protocol: PortProtocol = "tcp"):
         port = valid_port_or_raise(port)
         protocol = valid_port_protocol_or_raise(protocol)
         key = f"{port}/{protocol}"

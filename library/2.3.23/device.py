@@ -1,4 +1,5 @@
 from .error import RenderError
+from .literals import CgroupPerm
 from .validations import (
     allowed_device_or_raise,
     unrestricted_device_or_raise,
@@ -8,7 +9,7 @@ from .validations import (
 
 
 class Device:
-    def __init__(self, host_device: str, container_device: str, cgroup_perm: str = "", allow_disallowed=False):
+    def __init__(self, host_device: str, container_device: str, cgroup_perm: CgroupPerm = "", allow_disallowed=False):
         hd = valid_fs_path_or_raise(host_device.rstrip("/"))
         cd = valid_fs_path_or_raise(container_device.rstrip("/"))
         if not hd or not cd:
@@ -21,7 +22,7 @@ class Device:
         if not allow_disallowed:
             hd = allowed_device_or_raise(hd)
 
-        self.cgroup_perm: str = cgroup_perm
+        self.cgroup_perm: CgroupPerm = cgroup_perm
         self.host_device: str = hd
         # Only used for adding warnings etc, eg /dev/disk/by-id/... resolves to the actual disk.
         # The host_device is what gets rendered

@@ -166,6 +166,10 @@ def test_add_postgres(mock_values):
     assert (
         p.get_url("postgres") == "postgres://test_user:test_%40password@pg_container:5000/test_database?sslmode=disable"
     )
+    creds_addr_db = "test_user:test_%40password@pg_container:5000/test_database"
+    assert p.get_url("postgresql_psycopg") == f"postgresql+psycopg://{creds_addr_db}?sslmode=disable"
+    assert p.get_url("postgresql_psycopg2") == f"postgresql+psycopg2://{creds_addr_db}?sslmode=disable"
+    assert p.get_url("postgresql_asyncpg") == f"postgresql+asyncpg://{creds_addr_db}"
     assert "devices" not in output["services"]["pg_container"]
     assert "reservations" not in output["services"]["pg_container"]["deploy"]["resources"]
     assert output["services"]["pg_container"]["stop_grace_period"] == "60s"

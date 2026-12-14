@@ -8,6 +8,7 @@ if TYPE_CHECKING:
 
 from .deps_perms import PermsContainer
 from .error import RenderError
+from .literals import MongodbUrlVariant
 
 
 class MongoDBConfig(TypedDict):
@@ -79,14 +80,14 @@ class MongoDBContainer:
     def get_port(self):
         return self._config.get("port") or 27017
 
-    def get_url(self, variant: str):
+    def get_url(self, variant: MongodbUrlVariant):
         user = urllib.parse.quote_plus(self._config["user"])
         password = urllib.parse.quote_plus(self._config["password"])
         creds = f"{user}:{password}"
         addr = f"{self._name}:{self.get_port()}"
         db = self._config["database"]
 
-        urls = {
+        urls: dict[MongodbUrlVariant, str] = {
             "mongodb": f"mongodb://{creds}@{addr}/{db}",
             "host_port": addr,
         }

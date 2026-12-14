@@ -5,6 +5,7 @@ if TYPE_CHECKING:
     from .render import Render
 
 from .error import RenderError
+from .literals import ResourceProfile
 
 DEFAULT_CPUS = 2.0
 DEFAULT_MEMORY = 4096
@@ -76,7 +77,7 @@ class Resources:
     def remove_devices(self):
         self._reservations.pop("devices", None)
 
-    def set_profile(self, profile: str):
+    def set_profile(self, profile: ResourceProfile):
         cpu, memory = profile_mapping(profile)
         self._set_cpu(cpu)
         self._set_memory(memory)
@@ -98,8 +99,8 @@ class Resources:
         return result
 
 
-def profile_mapping(profile: str):
-    profiles = {
+def profile_mapping(profile: ResourceProfile):
+    profiles: dict[ResourceProfile, tuple[int, int]] = {
         "low": (1, 512),
         "medium": (2, 1024),
     }

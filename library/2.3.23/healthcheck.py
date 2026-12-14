@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 import json
 from typing import TYPE_CHECKING, Any
 
@@ -7,6 +7,7 @@ if TYPE_CHECKING:
 
 from .error import RenderError
 from .formatter import escape_dollar
+from .literals import HealthcheckVariant
 from .validations import valid_http_path_or_raise, valid_http_scheme_or_raise
 
 
@@ -41,7 +42,7 @@ class Healthcheck:
             raise RenderError("Cannot set custom test when healthcheck is disabled")
         self._test = test
 
-    def set_test(self, variant: str, config: Mapping[str, Any] | None = None):
+    def set_test(self, variant: HealthcheckVariant, config: Mapping[str, Any] | None = None):
         config = config or {}
         self.set_custom_test(test_mapping(variant, config))
 
@@ -83,9 +84,9 @@ class Healthcheck:
         }
 
 
-def test_mapping(variant: str, config: Mapping[str, Any] | None = None) -> list[str]:
+def test_mapping(variant: HealthcheckVariant, config: Mapping[str, Any] | None = None) -> list[str]:
     config = config or {}
-    tests = {
+    tests: dict[HealthcheckVariant, Callable[[Mapping[str, Any]], list[str]]] = {
         "curl": curl_test,
         "wget": wget_test,
         "http": http_test,
