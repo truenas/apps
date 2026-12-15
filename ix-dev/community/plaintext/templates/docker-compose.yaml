@@ -7,18 +7,16 @@
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
 {# The image holds only the server binary, with no shell, curl or wget to check it from inside. #}
 {% do c1.healthcheck.disable() %}
-{% do c1.environment.add_env("PLAINTEXT_URL", values.plaintext.url) %}
-{# Listens on the chosen port itself, so host networking uses that port too #}
-{% do c1.environment.add_env("PLAINTEXT_ADDR", "0.0.0.0:%d" % values.network.web_port.port_number) %}
-{% if values.plaintext.trust_proxy %}
-  {% do c1.environment.add_env("PLAINTEXT_TRUST_PROXY", "1") %}
-{% endif %}
+{% do c1.environment.add_env("PLAINTEXT_URL", values.plaintext.urls|join(",")) %}
+{% do c1.environment.add_env("PLAINTEXT_ADDR", "0.0.0.0:%d"|format(values.network.web_port.port_number)) %}
+{% do c1.environment.add_env("PLAINTEXT_TRUST_PROXY", "1" if values.plaintext.trust_proxy else "0") %}
 {% do c1.environment.add_user_envs(values.plaintext.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}
 
 {% do c1.add_storage("/data", values.storage.data) %}
 {% do perm_container.add_or_skip_action("data", values.storage.data, perms_config) %}
+
 {% for store in values.storage.additional_storage %}
   {% do c1.add_storage(store.mount_path, store) %}
   {% do perm_container.add_or_skip_action(store.mount_path, store, perms_config) %}
