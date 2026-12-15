@@ -1,6 +1,6 @@
-# SoundTouch presets
+# SoundTouch Presets
 
-[SoundTouch presets](https://github.com/AustrianApps/soundtouch-presets) makes the preset buttons of Bose SoundTouch speakers play internet radio again, without the Bose cloud.
+[SoundTouch Presets](https://github.com/AustrianApps/soundtouch-presets) makes the preset buttons of Bose SoundTouch speakers play internet radio again, without the Bose cloud.
 
 <!-- x-readme:warnings:start -->
 
