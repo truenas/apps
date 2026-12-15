@@ -17,7 +17,6 @@
 {% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, values.kuvasz.postgres_image_selector, pg_config, perm_container) %}
 {% do postgres.container.add_network(kuvasz_net) %}
 
-{# Creates an empty kuvasz.yml on the first start, the dataset hides the one of the image #}
 {% set config = tpl.add_container(values.consts.config_container_name, "container_utils_image") %}
 {% do config.set_user(values.run_as.user, values.run_as.group) %}
 {% do config.setup_as_helper() %}
@@ -46,9 +45,11 @@
 {% do perm_container.add_or_skip_action("config", values.storage.config, perms_config) %}
 
 {% if values.kuvasz.mount_docker_socket %}
-  {% do c1.add_docker_socket() %}
+  {% do c1.add_docker_socket(values.consts.socket_path) %}
+  {% set docker_hosts = {"docker-hosts": [{"name": "local", "url": "unix://%s"|format(values.consts.socket_path)}]} %}
+  {% do c1.configs.add("docker-hosts", tpl.funcs.to_yaml(docker_hosts), values.consts.docker_hosts_file, "0444") %}
+  {% do c1.environment.add_env("MICRONAUT_CONFIG_FILES", "%s,%s/kuvasz.yml"|format(values.consts.docker_hosts_file, values.consts.config_path)) %}
 {% endif %}
-{# Detected from the containers, it only applies when the socket is mounted #}
 {% do tpl.notes.declare_risk("docker_access") %}
 
 {% for store in values.storage.additional_storage %}
@@ -64,7 +65,6 @@
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
-{# Tell the user where kuvasz.yml is on the host, the ixVolume path is hard to find otherwise #}
 {% set cfg = values.storage.config %}
 {% if cfg.type == "ix_volume" %}
   {% set config_dir = values.ix_volumes[cfg.ix_volume_config.dataset_name] %}
