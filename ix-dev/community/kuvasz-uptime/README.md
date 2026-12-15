@@ -1,6 +1,6 @@
 # Kuvasz Uptime
 
-Kuvasz is an open-source, self-hosted uptime & SSL monitoring service with status pages, maintenance windows and multiple notification channels.
+[Kuvasz Uptime](https://github.com/kuvasz-uptime/kuvasz) is an open-source, self-hosted uptime & SSL monitoring service with status pages, maintenance windows and multiple notification channels.
 
 <!-- x-readme:warnings:start -->
 
