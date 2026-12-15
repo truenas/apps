@@ -7,6 +7,7 @@ if TYPE_CHECKING:
 
 from .deps_perms import PermsContainer
 from .error import RenderError
+from .literals import RedisUrlVariant
 from .validations import valid_port_or_raise, valid_redis_password_or_raise
 
 
@@ -21,7 +22,12 @@ SUPPORTED_REPOS = ["valkey/valkey", "ghcr.io/valkey-io/valkey"]
 
 class RedisContainer:
     def __init__(
-        self, render_instance: "Render", name: str, image: str, config: RedisConfig, perms_instance: PermsContainer
+        self,
+        render_instance: "Render",
+        name: str,
+        image: str,
+        config: RedisConfig,
+        perms_instance: PermsContainer,
     ):
         self._render_instance = render_instance
         self._name = name
@@ -45,10 +51,9 @@ class RedisContainer:
         c.set_user(user, group)
         c.remove_devices()
         c.set_grace_period(60)
-        c.healthcheck.set_test("redis", {"port": port})
+        c.healthcheck.set_test("redis", {"port": port, "password": config["password"]})
 
         c.environment.add_env("REDIS_PASSWORD", config["password"])
-        c.environment.add_env("REDISCLI_AUTH", config["password"])
         # The config goes to the server on stdin, so the password is in no process arguments.
         # The image's entrypoint (tini) keeps its arguments, which every user on the host can read.
         # The image's entrypoint execs a command that is not an option as is.
@@ -62,7 +67,9 @@ class RedisContainer:
 
         c.add_storage("/data", config["volume"])
         perms_instance.add_or_skip_action(
-            f"{self._name}_redis_data", config["volume"], {"uid": user, "gid": group, "mode": "check"}
+            f"{self._name}_redis_data",
+            config["volume"],
+            {"uid": user, "gid": group, "mode": "check"},
         )
 
         # Store container for further configuration
@@ -83,7 +90,8 @@ class RedisContainer:
     def get_port(self):
         return self._config.get("port") or 6379
 
-    def get_url(self, variant: str):
+    def get_url(self, variant: RedisUrlVariant, db: int | None = None):
+        """[db] selects the logical database, the server's default of 16 allows 0-15."""
         addr = f"{self._name}:{self.get_port()}"
         raw_password = self._config["password"]
         password = urllib.parse.quote_plus(raw_password)
@@ -92,9 +100,13 @@ class RedisContainer:
             # StackExchange.Redis splits its configuration string on commas
             raise RenderError("Password cannot contain [,] for Dotnet Redis Password")
 
-        urls = {
-            "redis": f"redis://default:{password}@{addr}",
-            "dotnet_redis": f"{addr},password={raw_password},abortConnect=false",
+        if db is not None and (not isinstance(db, int) or isinstance(db, bool) or not 0 <= db <= 15):
+            raise RenderError(f"Expected [db] to be an integer between 0 and 15, got [{db}]")
+
+        urls: dict[RedisUrlVariant, str] = {
+            "redis": f"redis://default:{password}@{addr}" + (f"/{db}" if db is not None else ""),
+            "dotnet_redis": f"{addr},password={raw_password},abortConnect=false"
+            + (f",defaultDatabase={db}" if db is not None else ""),
         }
 
         if variant not in urls:

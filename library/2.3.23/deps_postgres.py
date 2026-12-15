@@ -9,6 +9,7 @@ if TYPE_CHECKING:
 
 from .deps_perms import PermsContainer
 from .error import RenderError
+from .literals import DependCondition, PostgresUrlVariant
 from .validations import valid_port_or_raise
 
 
@@ -206,7 +207,7 @@ class PostgresContainer:
     def container(self):
         return self._container
 
-    def add_dependency(self, container_name: str, condition: str):
+    def add_dependency(self, container_name: str, condition: DependCondition):
         self._container.depends.add_dependency(container_name, condition)
         if self._upgrade_container:
             self._upgrade_container.depends.add_dependency(container_name, condition)
@@ -258,7 +259,7 @@ class PostgresContainer:
             raise RenderError(f"Expected [max_connections] to be greater than 0, got [{max_connections}]")
         return max_connections
 
-    def get_url(self, variant: str):
+    def get_url(self, variant: PostgresUrlVariant):
         raw_user = self._config["user"]
         raw_password = self._config["password"]
 
@@ -273,10 +274,14 @@ class PostgresContainer:
                 if char in raw_password:
                     raise RenderError(f"Password cannot contain [{char}] for Dotnet Postgres Password")
 
-        urls = {
+        urls: dict[PostgresUrlVariant, str] = {
             "postgres": f"postgres://{creds}@{addr}/{db}?sslmode=disable",
             "postgresql": f"postgresql://{creds}@{addr}/{db}?sslmode=disable",
             "postgresql_no_creds": f"postgresql://{addr}/{db}?sslmode=disable",
+            "postgresql_psycopg": f"postgresql+psycopg://{creds}@{addr}/{db}?sslmode=disable",
+            "postgresql_psycopg2": f"postgresql+psycopg2://{creds}@{addr}/{db}?sslmode=disable",
+            # asyncpg does not take libpq's sslmode
+            "postgresql_asyncpg": f"postgresql+asyncpg://{creds}@{addr}/{db}",
             "jdbc": f"jdbc:postgresql://{addr}/{db}",
             "dotnet_pgsql": f"Host={addr};Database={db};Username={raw_user};Password={raw_password}",
             "host_port": addr,

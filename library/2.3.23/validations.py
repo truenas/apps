@@ -2,8 +2,23 @@ import ipaddress
 import os
 from pathlib import Path
 import re
+from typing import cast, get_args
 
 from .error import RenderError
+from .literals import (
+    Capability,
+    Cgroup,
+    CgroupPerm,
+    DependCondition,
+    HttpScheme,
+    PortBindMode,
+    PortMode,
+    PortProtocol,
+    PullPolicy,
+    RestartPolicyName,
+    SecurityOptName,
+    UlimitName,
+)
 
 MAC_ADDR_REGEX = re.compile(r"^([0-9A-Fa-f]{2}:){5}([0-9A-Fa-f]{2})$")
 
@@ -49,28 +64,27 @@ def valid_mac_or_raise(mac: str):
     raise RenderError(f"Invalid MAC Address [{mac}], valid format is either XX:XX:XX:XX:XX:XX")
 
 
-def valid_security_opt_or_raise(opt: str):
+def valid_security_opt_or_raise(opt: str) -> SecurityOptName:
     if ":" in opt or "=" in opt:
         raise RenderError(f"Security Option [{opt}] cannot contain [:] or [=]. Pass value as an argument")
-    valid_opts = ["apparmor", "no-new-privileges", "seccomp", "systempaths", "label"]
+    valid_opts = get_args(SecurityOptName)
     if opt not in valid_opts:
         raise RenderError(f"Security Option [{opt}] is not valid. Valid options are: [{', '.join(valid_opts)}]")
 
-    return opt
+    return cast(SecurityOptName, opt)
 
 
-def valid_port_bind_mode_or_raise(status: str):
-    valid_statuses = ("published", "exposed", "")
-    if status not in valid_statuses:
+def valid_port_bind_mode_or_raise(status: str) -> PortBindMode:
+    if status not in get_args(PortBindMode):
         raise RenderError(f"Invalid port status [{status}]")
-    return status
+    return cast(PortBindMode, status)
 
 
-def valid_pull_policy_or_raise(pull_policy: str):
-    valid_policies = ("missing", "always", "never", "build")
+def valid_pull_policy_or_raise(pull_policy: str) -> PullPolicy:
+    valid_policies = get_args(PullPolicy)
     if pull_policy not in valid_policies:
         raise RenderError(f"Pull policy [{pull_policy}] is not valid. Valid options are: [{', '.join(valid_policies)}]")
-    return pull_policy
+    return cast(PullPolicy, pull_policy)
 
 
 def valid_ipc_mode_or_raise(ipc_mode: str, containers: list[str]):
@@ -141,11 +155,11 @@ def valid_host_path_propagation(propagation: str):
     return propagation
 
 
-def valid_http_scheme_or_raise(scheme: str, kind: str):
-    schemes = ("http", "https")
+def valid_http_scheme_or_raise(scheme: str, kind: str) -> HttpScheme:
+    schemes = get_args(HttpScheme)
     if scheme not in schemes:
         raise RenderError(f"{kind} Scheme [{scheme}] is not valid. Valid options are: [{', '.join(schemes)}]")
-    return scheme
+    return cast(HttpScheme, scheme)
 
 
 def valid_port_or_raise(port: int):
@@ -162,43 +176,56 @@ def valid_ip_or_raise(ip: str):
     return ip
 
 
-def valid_port_mode_or_raise(mode: str):
-    modes = ("ingress", "host")
+def valid_port_mode_or_raise(mode: str) -> PortMode:
+    modes = get_args(PortMode)
     if mode not in modes:
         raise RenderError(f"Port Mode [{mode}] is not valid. Valid options are: [{', '.join(modes)}]")
-    return mode
+    return cast(PortMode, mode)
 
 
-def valid_port_protocol_or_raise(protocol: str):
-    protocols = ("tcp", "udp")
+def valid_port_protocol_or_raise(protocol: str) -> PortProtocol:
+    protocols = get_args(PortProtocol)
     if protocol not in protocols:
         raise RenderError(f"Port Protocol [{protocol}] is not valid. Valid options are: [{', '.join(protocols)}]")
-    return protocol
+    return cast(PortProtocol, protocol)
 
 
-def valid_depend_condition_or_raise(condition: str):
-    valid_conditions = ("service_started", "service_healthy", "service_completed_successfully")
+def valid_depend_condition_or_raise(condition: str) -> DependCondition:
+    valid_conditions = get_args(DependCondition)
     if condition not in valid_conditions:
         raise RenderError(
             f"Depend Condition [{condition}] is not valid. Valid options are: [{', '.join(valid_conditions)}]"
         )
-    return condition
+    return cast(DependCondition, condition)
 
 
-def valid_cgroup_perm_or_raise(cgroup_perm: str):
-    valid_cgroup_perms = ("r", "w", "m", "rw", "rm", "wm", "rwm", "")
+def valid_cgroup_perm_or_raise(cgroup_perm: str) -> CgroupPerm:
+    valid_cgroup_perms = get_args(CgroupPerm)
     if cgroup_perm not in valid_cgroup_perms:
         raise RenderError(
             f"Cgroup Permission [{cgroup_perm}] is not valid. Valid options are: [{', '.join(valid_cgroup_perms)}]"
         )
-    return cgroup_perm
+    return cast(CgroupPerm, cgroup_perm)
 
 
-def valid_cgroup_or_raise(cgroup: str):
-    valid_cgroup = ("host", "private")
+def valid_cgroup_or_raise(cgroup: str) -> Cgroup:
+    valid_cgroup = get_args(Cgroup)
     if cgroup not in valid_cgroup:
         raise RenderError(f"Cgroup [{cgroup}] is not valid. Valid options are: [{', '.join(valid_cgroup)}]")
-    return cgroup
+    return cast(Cgroup, cgroup)
+
+
+def valid_ulimit_or_raise(name: str, soft: int, hard: int) -> UlimitName:
+    valid_ulimits = get_args(UlimitName)
+    if name not in valid_ulimits:
+        raise RenderError(f"Ulimit [{name}] is not valid. Valid options are: [{', '.join(valid_ulimits)}]")
+    for kind, value in (("soft", soft), ("hard", hard)):
+        # -1 is unlimited
+        if not isinstance(value, int) or isinstance(value, bool) or value < -1:
+            raise RenderError(f"Ulimit [{name}] {kind} limit [{value}] must be an integer of -1 (unlimited) or more")
+    if hard != -1 and (soft == -1 or soft > hard):
+        raise RenderError(f"Ulimit [{name}] soft limit [{soft}] cannot be higher than the hard limit [{hard}]")
+    return cast(UlimitName, name)
 
 
 def valid_device_cgroup_rule_or_raise(dev_grp_rule: str):
@@ -333,8 +360,8 @@ def valid_network_mode_or_raise(mode: str, containers: list[str]):
     )
 
 
-def valid_restart_policy_or_raise(policy: str, maximum_retry_count: int = 0):
-    valid_restart_policies = ("always", "on-failure", "unless-stopped", "no")
+def valid_restart_policy_or_raise(policy: str, maximum_retry_count: int = 0) -> RestartPolicyName:
+    valid_restart_policies = get_args(RestartPolicyName)
     if policy not in valid_restart_policies:
         raise RenderError(
             f"Restart policy [{policy}] is not valid. Valid options are: [{', '.join(valid_restart_policies)}]"
@@ -345,56 +372,12 @@ def valid_restart_policy_or_raise(policy: str, maximum_retry_count: int = 0):
     if maximum_retry_count < 0:
         raise RenderError("Maximum retry count must be a positive integer")
 
-    return policy
+    return cast(RestartPolicyName, policy)
 
 
-def valid_cap_or_raise(cap: str):
-    valid_policies = (
-        "ALL",
-        "AUDIT_CONTROL",
-        "AUDIT_READ",
-        "AUDIT_WRITE",
-        "BLOCK_SUSPEND",
-        "BPF",
-        "CHECKPOINT_RESTORE",
-        "CHOWN",
-        "DAC_OVERRIDE",
-        "DAC_READ_SEARCH",
-        "FOWNER",
-        "FSETID",
-        "IPC_LOCK",
-        "IPC_OWNER",
-        "KILL",
-        "LEASE",
-        "LINUX_IMMUTABLE",
-        "MAC_ADMIN",
-        "MAC_OVERRIDE",
-        "MKNOD",
-        "NET_ADMIN",
-        "NET_BIND_SERVICE",
-        "NET_BROADCAST",
-        "NET_RAW",
-        "PERFMON",
-        "SETFCAP",
-        "SETGID",
-        "SETPCAP",
-        "SETUID",
-        "SYS_ADMIN",
-        "SYS_BOOT",
-        "SYS_CHROOT",
-        "SYS_MODULE",
-        "SYS_NICE",
-        "SYS_PACCT",
-        "SYS_PTRACE",
-        "SYS_RAWIO",
-        "SYS_RESOURCE",
-        "SYS_TIME",
-        "SYS_TTY_CONFIG",
-        "SYSLOG",
-        "WAKE_ALARM",
-    )
+def valid_cap_or_raise(cap: str) -> Capability:
+    valid_caps = get_args(Capability)
+    if cap not in valid_caps:
+        raise RenderError(f"Capability [{cap}] is not valid. Valid options are: [{', '.join(valid_caps)}]")
 
-    if cap not in valid_policies:
-        raise RenderError(f"Capability [{cap}] is not valid. Valid options are: [{', '.join(valid_policies)}]")
-
-    return cap
+    return cast(Capability, cap)

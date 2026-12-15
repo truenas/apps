@@ -1,5 +1,5 @@
-from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     from .render import Render
@@ -18,6 +18,7 @@ from .extra_hosts import ExtraHosts
 from .formatter import escape_dollar, get_image_with_hashed_data
 from .healthcheck import Healthcheck
 from .labels import Labels
+from .literals import Capability, Cgroup, PullPolicy, ResourceProfile, SecurityOptName
 from .networks import ContainerNetworks
 from .ports import Ports
 from .restart import RestartPolicy
@@ -25,6 +26,7 @@ from .security_opts import SecurityOpts
 from .storage import Storage
 from .sysctls import Sysctls
 from .tmpfs import Tmpfs
+from .ulimits import Ulimits
 from .validations import (
     valid_cap_or_raise,
     valid_cgroup_or_raise,
@@ -71,6 +73,7 @@ class Container:
         self._cgroup: str | None = None
         self._device_cgroup_rules: DeviceCGroupRules = DeviceCGroupRules(self._render_instance)
         self.sysctls: Sysctls = Sysctls(self._render_instance, self)
+        self.ulimits: Ulimits = Ulimits(self._render_instance)
         self.configs: ContainerConfigs = ContainerConfigs(self._render_instance, self._render_instance.configs)
         self.deploy: Deploy = Deploy(self._render_instance)
         self.networks: ContainerNetworks = ContainerNetworks(self._render_instance)
@@ -157,7 +160,7 @@ class Container:
         self._build_image = escape_dollar(dockerfile)
         self._image = get_image_with_hashed_data(self._image, dockerfile)
 
-    def set_pull_policy(self, pull_policy: str):
+    def set_pull_policy(self, pull_policy: PullPolicy):
         self._pull_policy = valid_pull_policy_or_raise(pull_policy)
 
     def set_user(self, user: int, group: int):
@@ -206,7 +209,7 @@ class Container:
     def add_device_cgroup_rule(self, dev_grp_rule: str):
         self._device_cgroup_rules.add_rule(dev_grp_rule)
 
-    def set_cgroup(self, cgroup: str):
+    def set_cgroup(self, cgroup: Cgroup):
         self._cgroup = valid_cgroup_or_raise(cgroup)
 
     def set_mac(self, mac_address: str):
@@ -234,16 +237,16 @@ class Container:
         self._cap_add.clear()
         self._cap_drop.clear()
 
-    def add_caps(self, caps: list[str]):
+    def add_caps(self, caps: Sequence[Capability]):
         for c in caps:
             if c in self._cap_add:
                 raise RenderError(f"Capability [{c}] already added")
             self._cap_add.add(valid_cap_or_raise(c))
 
-    def add_security_opt(self, key: str, value: str | bool | None = None, arg: str | None = None):
+    def add_security_opt(self, key: SecurityOptName, value: str | bool | None = None, arg: str | None = None):
         self._security_opt.add_opt(key, value, arg)
 
-    def remove_security_opt(self, key: str):
+    def remove_security_opt(self, key: SecurityOptName):
         self._security_opt.remove_opt(key)
 
     def set_network_mode(self, mode: str):
@@ -312,7 +315,7 @@ class Container:
     def add_usb_bus(self):
         self.devices.add_usb_bus()
 
-    def setup_as_helper(self, profile: str = "low", disable_network: bool = True):
+    def setup_as_helper(self, profile: ResourceProfile | Literal[""] = "low", disable_network: bool = True):
         self.restart.set_policy("on-failure", 1)
         self.healthcheck.disable()
         self.remove_devices()
@@ -419,6 +422,9 @@ class Container:
         if self.sysctls.has_sysctls():
             result["sysctls"] = self.sysctls.render()
 
+        if self.ulimits.has_ulimits():
+            result["ulimits"] = self.ulimits.render()
+
         if self._network_mode != "host":
             if self.ports.has_ports():
                 result["ports"] = self.ports.render()
@@ -441,6 +447,8 @@ class Container:
         if self.deploy.has_deploy():
             result["deploy"] = self.deploy.render()
 
+        # Only the envs of the test that is active now, set as a whole so rendering again does not duplicate them
+        self.environment._set_healthcheck_envs(self.healthcheck.get_env())
         if self.environment.has_variables():
             result["environment"] = self.environment.render()
 

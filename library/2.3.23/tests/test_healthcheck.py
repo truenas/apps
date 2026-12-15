@@ -228,7 +228,7 @@ def test_not_adding_test(render, c1):
         pytest.param(
             "mariadb",
             {"password": "test-pass"},
-            ["CMD", "mariadb-admin", "--user=root", "--host=127.0.0.1", "--port=3306", "--password=test-pass", "ping"],
+            ["CMD", "mariadb-admin", "--user=root", "--host=127.0.0.1", "--port=3306", "ping"],
             id="mariadb_healthcheck",
         ),
         pytest.param(
@@ -369,3 +369,72 @@ def test_postgres_healthcheck_custom_binary(render, c1):
 def test_set_test_invalid(c1, test_type, config, match):
     with pytest.raises(RenderError, match=match):
         c1.healthcheck.set_test(test_type, config)
+
+
+@pytest.mark.parametrize(
+    "test_type, config, env",
+    [
+        pytest.param("mariadb", {"password": "test-pass"}, {"MYSQL_PWD": "test-pass"}, id="mariadb"),
+        pytest.param("redis", {"password": "test-pass"}, {"REDISCLI_AUTH": "test-pass"}, id="redis"),
+        pytest.param("redis", {}, {}, id="redis_no_password"),
+        pytest.param("curl", {"port": 8080}, {}, id="curl"),
+    ],
+)
+def test_set_test_adds_env(render, c1, test_type, config, env):
+    c1.healthcheck.set_test(test_type, config)
+    output = render.render()
+    container_env = output["services"]["test_container"]["environment"]
+    for name, value in env.items():
+        assert container_env[name] == value
+    for name in ("MYSQL_PWD", "REDISCLI_AUTH"):
+        if name not in env:
+            assert name not in container_env
+
+
+def test_healthcheck_env_secret_not_in_test(render, c1):
+    c1.healthcheck.set_test("mariadb", {"password": "test-pass"})
+    output = render.render()
+    assert not any("test-pass" in t for t in output["services"]["test_container"]["healthcheck"]["test"])
+
+
+def test_mariadb_healthcheck_requires_password(c1):
+    with pytest.raises(RenderError, match=r"Expected \[password\] to be set"):
+        c1.healthcheck.set_test("mariadb", {})
+
+
+def test_healthcheck_env_rendered_twice(render, c1):
+    c1.healthcheck.set_test("mariadb", {"password": "test-pass"})
+    render.render()
+    output = render.render()
+    assert output["services"]["test_container"]["environment"]["MYSQL_PWD"] == "test-pass"
+
+
+@pytest.mark.parametrize(
+    "replace",
+    [
+        pytest.param(lambda hc: hc.set_custom_test(["CMD", "true"]), id="custom_test"),
+        pytest.param(lambda hc: hc.set_test("curl", {"port": 8080}), id="other_test"),
+        pytest.param(lambda hc: hc.disable(), id="disabled"),
+        pytest.param(lambda hc: hc.use_built_in(), id="built_in"),
+    ],
+)
+def test_healthcheck_env_dropped_with_test(render, c1, replace):
+    c1.healthcheck.set_test("mariadb", {"password": "test-pass"})
+    replace(c1.healthcheck)
+    output = render.render()
+    assert "MYSQL_PWD" not in output["services"]["test_container"]["environment"]
+
+
+def test_healthcheck_env_conflicts_with_app_env(render, c1):
+    c1.healthcheck.set_test("mariadb", {"password": "test-pass"})
+    # Even with the same value, the name belongs to the healthcheck
+    c1.environment.add_env("MYSQL_PWD", "test-pass")
+    with pytest.raises(RenderError, match=r"\[MYSQL_PWD\] is already defined from the healthcheck"):
+        render.render()
+
+
+def test_healthcheck_env_conflicts_with_user_env(render, c1):
+    c1.healthcheck.set_test("mariadb", {"password": "test-pass"})
+    c1.environment.add_user_envs([{"name": "MYSQL_PWD", "value": "other"}])
+    with pytest.raises(RenderError, match=r"\[MYSQL_PWD\] is already defined from the healthcheck"):
+        render.render()

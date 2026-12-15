@@ -4,17 +4,18 @@ if TYPE_CHECKING:
     from .render import Render
 
 from .error import RenderError
+from .literals import DependCondition
 from .validations import valid_depend_condition_or_raise
 
 
 class Depends:
     def __init__(self, render_instance: "Render"):
         self._render_instance = render_instance
-        self._dependencies: dict[str, str] = {}
+        self._dependencies: dict[str, DependCondition] = {}
 
-    def add_dependency(self, name: str, condition: str):
+    def add_dependency(self, name: str, condition: DependCondition):
         condition = valid_depend_condition_or_raise(condition)
-        if name in self._dependencies.keys():
+        if name in self._dependencies:
             raise RenderError(f"Dependency [{name}] already added")
         if name not in self._render_instance.container_names():
             raise RenderError(

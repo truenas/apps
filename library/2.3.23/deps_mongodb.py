@@ -8,6 +8,7 @@ if TYPE_CHECKING:
 
 from .deps_perms import PermsContainer
 from .error import RenderError
+from .literals import MongodbUrlVariant
 
 
 class MongoDBConfig(TypedDict):
@@ -42,7 +43,7 @@ class MongoDBContainer:
             group = run_as["group"] or group  # Avoids running as root
 
         c.set_user(user, group)
-        c.healthcheck.set_test("mongodb", {"db": config["database"]})
+        c.healthcheck.set_test("mongodb", {"db": config["database"], "port": self.get_port()})
         c.remove_devices()
         c.set_grace_period(60)
         c.add_storage(self._data_dir, config["volume"])
@@ -77,17 +78,19 @@ class MongoDBContainer:
         return repo
 
     def get_port(self):
-        return self._config.get("port") or 27017
+        # mongod is not given a port, so it always listens on its default
+        return 27017
 
-    def get_url(self, variant: str):
+    def get_url(self, variant: MongodbUrlVariant):
         user = urllib.parse.quote_plus(self._config["user"])
         password = urllib.parse.quote_plus(self._config["password"])
         creds = f"{user}:{password}"
         addr = f"{self._name}:{self.get_port()}"
         db = self._config["database"]
 
-        urls = {
-            "mongodb": f"mongodb://{creds}@{addr}/{db}",
+        urls: dict[MongodbUrlVariant, str] = {
+            # The user is created as a root user, which lives in the admin database
+            "mongodb": f"mongodb://{creds}@{addr}/{db}?authSource=admin",
             "host_port": addr,
         }
 

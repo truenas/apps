@@ -5,6 +5,7 @@ if TYPE_CHECKING:
 
 from .device import Device
 from .error import RenderError
+from .literals import CgroupPerm
 
 
 class Devices:
@@ -33,7 +34,7 @@ class Devices:
     def is_auto_added(self, device: Device) -> bool:
         return device.container_device in self._auto_added_container_paths
 
-    def add_device(self, host_device: str, container_device: str, cgroup_perm: str = "", allow_disallowed=False):
+    def add_device(self, host_device: str, container_device: str, cgroup_perm: CgroupPerm = "", allow_disallowed=False):
         # Host device can be mapped to multiple container devices,
         # so we only make sure container devices are not duplicated
         if container_device in self._container_device_paths:

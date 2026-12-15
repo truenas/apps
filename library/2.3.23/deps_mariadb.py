@@ -1,4 +1,5 @@
 from typing import TYPE_CHECKING, NotRequired, TypedDict
+import urllib.parse
 
 if TYPE_CHECKING:
     from .render import Render
@@ -6,6 +7,7 @@ if TYPE_CHECKING:
 
 from .deps_perms import PermsContainer
 from .error import RenderError
+from .literals import MariadbUrlVariant
 from .validations import valid_port_or_raise
 
 
@@ -72,10 +74,14 @@ class MariadbContainer:
             raise RenderError(f"Unsupported repo [{repo}] for mariadb. Supported repos: {', '.join(SUPPORTED_REPOS)}")
         return repo
 
-    def get_url(self, variant: str):
+    def get_url(self, variant: MariadbUrlVariant):
+        user = urllib.parse.quote_plus(self._config["user"])
+        password = urllib.parse.quote_plus(self._config["password"])
         addr = f"{self._name}:{self.get_port()}"
-        urls = {
-            "jdbc": f"jdbc:mariadb://{addr}/{self._config['database']}",
+        db = self._config["database"]
+        urls: dict[MariadbUrlVariant, str] = {
+            "mysql": f"mysql://{user}:{password}@{addr}/{db}",
+            "jdbc": f"jdbc:mariadb://{addr}/{db}",
         }
 
         if variant not in urls:

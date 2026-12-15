@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 import json
 from typing import TYPE_CHECKING, Any
 
@@ -7,13 +7,19 @@ if TYPE_CHECKING:
 
 from .error import RenderError
 from .formatter import escape_dollar
+from .literals import HealthcheckVariant
 from .validations import valid_http_path_or_raise, valid_http_scheme_or_raise
+
+# A test's command and the environment variables it needs in the container,
+# e.g. secrets that would otherwise be exposed in the process list as arguments
+HealthcheckTest = tuple[list[str], dict[str, str]]
 
 
 class Healthcheck:
     def __init__(self, render_instance: "Render"):
         self._render_instance = render_instance
         self._test: str | list[str] = ""
+        self._env: dict[str, str] = {}
         self._interval_sec: int = 30
         self._timeout_sec: int = 5
         self._retries: int = 5
@@ -34,16 +40,18 @@ class Healthcheck:
         self._use_built_in = True
 
     def set_custom_test(self, test: str | list[str]):
-        if isinstance(test, list):
-            if test[0] == "CMD" and any(t.startswith("$") for t in test):
-                raise RenderError(f"Healthcheck with 'CMD' cannot contain shell variables '{test}'")
+        if isinstance(test, list) and test[0] == "CMD" and any(t.startswith("$") for t in test):
+            raise RenderError(f"Healthcheck with 'CMD' cannot contain shell variables '{test}'")
         if self._disabled:
             raise RenderError("Cannot set custom test when healthcheck is disabled")
         self._test = test
+        self._env = {}
 
-    def set_test(self, variant: str, config: Mapping[str, Any] | None = None):
+    def set_test(self, variant: HealthcheckVariant, config: Mapping[str, Any] | None = None):
         config = config or {}
-        self.set_custom_test(test_mapping(variant, config))
+        test, env = test_mapping(variant, config)
+        self.set_custom_test(test)
+        self._env = env
 
     def set_interval(self, interval: int):
         self._interval_sec = interval
@@ -62,6 +70,12 @@ class Healthcheck:
 
     def has_healthcheck(self):
         return not self._use_built_in
+
+    def get_env(self) -> dict[str, str]:
+        """The environment variables the active test needs, the container adds them when it renders."""
+        if self._disabled or self._use_built_in:
+            return {}
+        return dict(self._env)
 
     def render(self):
         if self._use_built_in:
@@ -83,9 +97,9 @@ class Healthcheck:
         }
 
 
-def test_mapping(variant: str, config: Mapping[str, Any] | None = None) -> list[str]:
+def test_mapping(variant: HealthcheckVariant, config: Mapping[str, Any] | None = None) -> HealthcheckTest:
     config = config or {}
-    tests = {
+    tests: dict[HealthcheckVariant, Callable[[Mapping[str, Any]], HealthcheckTest]] = {
         "curl": curl_test,
         "wget": wget_test,
         "http": http_test,
@@ -115,7 +129,7 @@ def get_key(config: Mapping[str, Any], key: str, default: Any, required: bool):
     return config[key]
 
 
-def curl_test(config: Mapping[str, Any]) -> list[str]:
+def curl_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     port = get_key(config, "port", None, True)
     path = valid_http_path_or_raise(get_key(config, "path", "/", False))
@@ -125,7 +139,17 @@ def curl_test(config: Mapping[str, Any]) -> list[str]:
     method = get_key(config, "method", "GET", False)
     data = get_key(config, "data", None, False)
 
-    cmd = ["CMD", "curl", "--request", method, "--silent", "--output", "/dev/null", "--show-error", "--fail"]
+    cmd = [
+        "CMD",
+        "curl",
+        "--request",
+        method,
+        "--silent",
+        "--output",
+        "/dev/null",
+        "--show-error",
+        "--fail",
+    ]
 
     if scheme == "https":
         cmd.append("--insecure")
@@ -139,10 +163,10 @@ def curl_test(config: Mapping[str, Any]) -> list[str]:
         cmd.extend(["--data", json.dumps(data)])
 
     cmd.append(f"{scheme}://{host}:{port}{path}")
-    return cmd
+    return cmd, {}
 
 
-def wget_test(config: Mapping[str, Any]) -> list[str]:
+def wget_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     port = get_key(config, "port", None, True)
     path = valid_http_path_or_raise(get_key(config, "path", "/", False))
@@ -181,20 +205,20 @@ def wget_test(config: Mapping[str, Any]) -> list[str]:
 
     cmd.append(f"{scheme}://{host}:{port}{path}")
 
-    return cmd
+    return cmd, {}
 
 
-def http_test(config: Mapping[str, Any]) -> list[str]:
+def http_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     port = get_key(config, "port", None, True)
     path = valid_http_path_or_raise(get_key(config, "path", "/", False))
     host = get_key(config, "host", "127.0.0.1", False)
 
     hc = f"""{{ printf "GET {path} HTTP/1.1\\r\\nHost: {host}\\r\\nConnection: close\\r\\n\\r\\n" >&0; grep "HTTP" | grep -q "200"; }} 0<>/dev/tcp/{host}/{port}"""  # noqa
-    return ["CMD-SHELL", f"/bin/bash -c '{hc}'"]
+    return ["CMD-SHELL", f"/bin/bash -c '{hc}'"], {}
 
 
-def netcat_test(config: Mapping[str, Any]) -> list[str]:
+def netcat_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     port = get_key(config, "port", None, True)
     host = get_key(config, "host", "127.0.0.1", False)
@@ -206,27 +230,37 @@ def netcat_test(config: Mapping[str, Any]) -> list[str]:
 
     cmd.extend([host, str(port)])
 
-    return cmd
+    return cmd, {}
 
 
-def tcp_test(config: Mapping[str, Any]) -> list[str]:
+def tcp_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     port = get_key(config, "port", None, True)
     host = get_key(config, "host", "127.0.0.1", False)
 
-    return ["CMD", "timeout", "1", "bash", "-c", f"cat < /dev/null > /dev/tcp/{host}/{port}"]
+    return [
+        "CMD",
+        "timeout",
+        "1",
+        "bash",
+        "-c",
+        f"cat < /dev/null > /dev/tcp/{host}/{port}",
+    ], {}
 
 
-def redis_test(config: Mapping[str, Any]) -> list[str]:
+def redis_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     port = get_key(config, "port", 6379, False)
     host = get_key(config, "host", "127.0.0.1", False)
+    password = get_key(config, "password", None, False)
+
     # Password is not passed with "-a" as it would be exposed in the process list
     # redis-cli reads the password from the REDISCLI_AUTH env var instead
-    return ["CMD", "redis-cli", "-h", host, "-p", str(port), "ping"]
+    env = {"REDISCLI_AUTH": password} if password else {}
+    return ["CMD", "redis-cli", "-h", host, "-p", str(port), "ping"], env
 
 
-def postgres_test(config: Mapping[str, Any]) -> list[str]:
+def postgres_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     port = get_key(config, "port", 5432, False)
     host = get_key(config, "host", "127.0.0.1", False)
@@ -234,27 +268,32 @@ def postgres_test(config: Mapping[str, Any]) -> list[str]:
     db = get_key(config, "db", None, True)
     binary = get_key(config, "binary", "pg_isready", False)
 
-    return ["CMD", binary, "-h", host, "-p", str(port), "-U", user, "-d", db]
+    return ["CMD", binary, "-h", host, "-p", str(port), "-U", user, "-d", db], {}
 
 
-def mariadb_test(config: Mapping[str, Any]) -> list[str]:
+def mariadb_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     port = get_key(config, "port", 3306, False)
     host = get_key(config, "host", "127.0.0.1", False)
     password = get_key(config, "password", None, True)
 
-    return [
-        "CMD",
-        "mariadb-admin",
-        "--user=root",
-        f"--host={host}",
-        f"--port={port}",
-        f"--password={password}",
-        "ping",
-    ]
+    # Password is not passed with "--password" as it would be exposed in the process list
+    # mariadb-admin reads the password from the MYSQL_PWD env var instead.
+    # The image's entrypoint sets MYSQL_PWD itself on every client call it makes, so it is not affected
+    return (
+        [
+            "CMD",
+            "mariadb-admin",
+            "--user=root",
+            f"--host={host}",
+            f"--port={port}",
+            "ping",
+        ],
+        {"MYSQL_PWD": password},
+    )
 
 
-def mongodb_test(config: Mapping[str, Any]) -> list[str]:
+def mongodb_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     port = get_key(config, "port", 27017, False)
     host = get_key(config, "host", "127.0.0.1", False)
@@ -271,26 +310,26 @@ def mongodb_test(config: Mapping[str, Any]) -> list[str]:
         "--eval",
         'db.adminCommand("ping")',
         "--quiet",
-    ]
+    ], {}
 
 
-def pidof_test(config: Mapping[str, Any]) -> list[str]:
+def pidof_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     process = get_key(config, "process", None, True)
 
     # -s - Single shot, return 0 if at least one process found
-    return ["CMD", "pidof", "-s", process]
+    return ["CMD", "pidof", "-s", process], {}
 
 
-def pgrep_test(config: Mapping[str, Any]) -> list[str]:
+def pgrep_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     process = get_key(config, "process", None, True)
 
     # -f - Match against full process name
-    return ["CMD", "pgrep", "-f", process]
+    return ["CMD", "pgrep", "-f", process], {}
 
 
-def node_test(config: Mapping[str, Any]) -> list[str]:
+def node_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     binary = get_key(config, "binary", "node", False)
     host = get_key(config, "host", "127.0.0.1", False)
@@ -308,10 +347,10 @@ def node_test(config: Mapping[str, Any]) -> list[str]:
         ".on('error', () => process.exit(1));"
     )
 
-    return ["CMD", binary, "-e", script]
+    return ["CMD", binary, "-e", script], {}
 
 
-def node_tcp_test(config: Mapping[str, Any]) -> list[str]:
+def node_tcp_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     binary = get_key(config, "binary", "node", False)
     host = get_key(config, "host", "127.0.0.1", False)
@@ -321,4 +360,4 @@ def node_tcp_test(config: Mapping[str, Any]) -> list[str]:
         f"require('net').connect({port}, {json.dumps(host)}, () => process.exit(0)).on('error', () => process.exit(1));"
     )
 
-    return ["CMD", binary, "-e", script]
+    return ["CMD", binary, "-e", script], {}

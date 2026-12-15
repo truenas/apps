@@ -4,12 +4,13 @@ if TYPE_CHECKING:
     from .render import Render
 
 from .error import RenderError
+from .literals import SecurityOptName
 from .validations import valid_security_opt_or_raise
 
 
 class SecurityOpt:
-    def __init__(self, opt: str, value: str | bool | None = None, arg: str | None = None):
-        self._opt: str = valid_security_opt_or_raise(opt)
+    def __init__(self, opt: SecurityOptName, value: str | bool | None = None, arg: str | None = None):
+        self._opt: SecurityOptName = valid_security_opt_or_raise(opt)
         self._value = str(value).lower() if isinstance(value, bool) else value
         self._arg: str | None = arg
 
@@ -25,15 +26,15 @@ class SecurityOpt:
 class SecurityOpts:
     def __init__(self, render_instance: "Render"):
         self._render_instance = render_instance
-        self._opts: dict[str, SecurityOpt] = dict()
+        self._opts: dict[SecurityOptName, SecurityOpt] = dict()
         self.add_opt("no-new-privileges", True)
 
-    def add_opt(self, key: str, value: str | bool | None, arg: str | None = None):
+    def add_opt(self, key: SecurityOptName, value: str | bool | None, arg: str | None = None):
         if key in self._opts:
             raise RenderError(f"Security Option [{key}] already added")
         self._opts[key] = SecurityOpt(key, value, arg)
 
-    def remove_opt(self, key: str):
+    def remove_opt(self, key: SecurityOptName):
         if key not in self._opts:
             raise RenderError(f"Security Option [{key}] not found")
         del self._opts[key]

@@ -166,6 +166,10 @@ def test_add_postgres(mock_values):
     assert (
         p.get_url("postgres") == "postgres://test_user:test_%40password@pg_container:5000/test_database?sslmode=disable"
     )
+    creds_addr_db = "test_user:test_%40password@pg_container:5000/test_database"
+    assert p.get_url("postgresql_psycopg") == f"postgresql+psycopg://{creds_addr_db}?sslmode=disable"
+    assert p.get_url("postgresql_psycopg2") == f"postgresql+psycopg2://{creds_addr_db}?sslmode=disable"
+    assert p.get_url("postgresql_asyncpg") == f"postgresql+asyncpg://{creds_addr_db}"
     assert "devices" not in output["services"]["pg_container"]
     assert "reservations" not in output["services"]["pg_container"]["deploy"]["resources"]
     assert output["services"]["pg_container"]["stop_grace_period"] == "60s"
@@ -453,6 +457,26 @@ def test_redis_dotnet_url_with_comma_in_password(mock_values):
         r.get_url("dotnet_redis")
 
 
+def test_redis_url_with_db(mock_values):
+    mock_values["images"]["redis_image"] = {"repository": "valkey/valkey", "tag": "latest"}
+    render = Render(mock_values)
+    perms_container = render.deps.perms("perms_container")
+    r = render.deps.redis("redis_container", "redis_image", {"password": "pass", "volume": _volume()}, perms_container)
+    assert r.get_url("redis", db=0) == "redis://default:pass@redis_container:6379/0"
+    assert r.get_url("redis", db=15) == "redis://default:pass@redis_container:6379/15"
+    assert r.get_url("dotnet_redis", db=2) == "redis_container:6379,password=pass,abortConnect=false,defaultDatabase=2"
+
+
+@pytest.mark.parametrize("db", [-1, 16, "1", True])
+def test_redis_url_with_invalid_db(mock_values, db):
+    mock_values["images"]["redis_image"] = {"repository": "valkey/valkey", "tag": "latest"}
+    render = Render(mock_values)
+    perms_container = render.deps.perms("perms_container")
+    r = render.deps.redis("redis_container", "redis_image", {"password": "pass", "volume": _volume()}, perms_container)
+    with pytest.raises(RenderError, match=r"Expected \[db\] to be an integer between 0 and 15"):
+        r.get_url("redis", db=db)
+
+
 def test_add_redis(mock_values):
     mock_values["images"]["redis_image"] = {
         "repository": "valkey/valkey",
@@ -599,6 +623,8 @@ def test_add_mariadb(mock_values):
         perms_container.activate()
         m.container.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
+    assert m.get_url("mysql") == "mysql://test_user:test_password@mariadb_container:3307/test_database"
+    assert m.get_url("jdbc") == "jdbc:mariadb://mariadb_container:3307/test_database"
     assert "devices" not in output["services"]["mariadb_container"]
     assert "reservations" not in output["services"]["mariadb_container"]["deploy"]["resources"]
     assert output["services"]["mariadb_container"]["stop_grace_period"] == "60s"
@@ -607,15 +633,7 @@ def test_add_mariadb(mock_values):
     assert output["services"]["mariadb_container"]["deploy"]["resources"]["limits"]["cpus"] == "2.0"
     assert output["services"]["mariadb_container"]["deploy"]["resources"]["limits"]["memory"] == "4096M"
     assert output["services"]["mariadb_container"]["healthcheck"] == {
-        "test": [
-            "CMD",
-            "mariadb-admin",
-            "--user=root",
-            "--host=127.0.0.1",
-            "--port=3307",
-            "--password=test_password",
-            "ping",
-        ],
+        "test": ["CMD", "mariadb-admin", "--user=root", "--host=127.0.0.1", "--port=3307", "ping"],
         "interval": "30s",
         "timeout": "5s",
         "retries": 5,
@@ -639,6 +657,7 @@ def test_add_mariadb(mock_values):
         "MARIADB_USER": "test_user",
         "MARIADB_PASSWORD": "test_password",
         "MARIADB_ROOT_PASSWORD": "test_password",
+        "MYSQL_PWD": "test_password",
         "MARIADB_DATABASE": "test_database",
         "MARIADB_AUTO_UPGRADE": "true",
     }
@@ -1039,6 +1058,10 @@ def test_add_mongodb(mock_values):
         perms_container.activate()
         m.container.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
+    assert (
+        m.get_url("mongodb")
+        == "mongodb://test_user:test_password@mongodb_container:27017/test_database?authSource=admin"
+    )
     assert "devices" not in output["services"]["mongodb_container"]
     assert "reservations" not in output["services"]["mongodb_container"]["deploy"]["resources"]
     assert output["services"]["mongodb_container"]["stop_grace_period"] == "60s"
