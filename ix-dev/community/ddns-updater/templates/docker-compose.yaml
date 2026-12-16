@@ -1,7 +1,5 @@
 {% set tpl = ix_lib.base.render.Render(values) %}
-{% set app_funcs = ix_lib.community["ddns-updater"].config.Config(tpl, values) %}
-
-{% set providers_config = app_funcs.get_providers_config(values.ddns.config) %}
+{% set app_funcs = ix_lib.community["ddns-updater"].config %}
 
 {% set c1 = tpl.add_container(values.consts.ddns_container_name, "image") %}
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
@@ -11,7 +9,7 @@
 {% if values.ci %}
   {% do c1.healthcheck.disable() %}
 {% else %}
-  {% do c1.healthcheck.set_custom_test(["CMD","/updater/ddns-updater", "healthcheck"]) %}
+  {% do c1.healthcheck.set_custom_test(["CMD", "/updater/ddns-updater", "healthcheck"]) %}
   {% do c1.healthcheck.set_interval(60) %}
 {% endif %}
 
@@ -24,12 +22,10 @@
 {% do c1.environment.add_env("UPDATE_COOLDOWN_PERIOD", values.ddns.update_cooldown_period) %}
 {% do c1.environment.add_env("SHOUTRRR_ADDRESSES", values.ddns.shoutrrr_addresses | join(",")) %}
 {% do c1.environment.add_env("PUBLICIP_DNS_TIMEOUT", values.ddns.public_dns_timeout) %}
-{% do c1.environment.add_env("PUBLICIP_DNS_PROVIDERS", app_funcs.get_public_ip_providers(category="PUBLICIP_DNS_PROVIDERS", items=values.ddns.public_ip_dns_providers)) %}
-{% do c1.environment.add_env("PUBLICIP_HTTP_PROVIDERS", app_funcs.get_public_ip_providers(category="PUBLICIP_HTTP_PROVIDERS", items=values.ddns.public_ip_http_providers)) %}
-{% do c1.environment.add_env("PUBLICIPV4_HTTP_PROVIDERS", app_funcs.get_public_ip_providers(category="PUBLICIPV4_HTTP_PROVIDERS", items=values.ddns.public_ipv4_http_providers)) %}
-{% do c1.environment.add_env("PUBLICIPV6_HTTP_PROVIDERS", app_funcs.get_public_ip_providers(category="PUBLICIPV6_HTTP_PROVIDERS", items=values.ddns.public_ipv6_http_providers)) %}
-{% do c1.environment.add_env("PUBLICIP_FETCHERS", app_funcs.get_public_ip_providers(category="PUBLICIP_FETCHERS", items=values.ddns.public_ip_fetchers)) %}
-{% do c1.environment.add_env("CONFIG", providers_config | tojson) %}
+{% for env, cfg in app_funcs.PUBLIC_IP_ENVS.items() %}
+  {% do c1.environment.add_env(env, app_funcs.public_ip_providers(tpl.funcs.fail, cfg[1], values.ddns[cfg[0]])) %}
+{% endfor %}
+{% do c1.environment.add_env("CONFIG", app_funcs.providers_config(tpl.funcs.fail, values.ddns.config) | tojson) %}
 {% do c1.environment.add_user_envs(values.ddns.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}

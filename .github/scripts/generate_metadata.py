@@ -16,15 +16,15 @@ parts of the app's questions.yaml, ix_values.yaml and app.yaml along the way.
 
 import argparse
 import ast
+from collections import defaultdict
+from dataclasses import dataclass
+from html.parser import HTMLParser
 import logging
+from pathlib import Path
 import re
 import shlex
 import subprocess
 import sys
-from collections import defaultdict
-from dataclasses import dataclass
-from html.parser import HTMLParser
-from pathlib import Path
 
 from common import (
     APP_LIBRARY_SOURCE_DIR,
@@ -49,9 +49,7 @@ README_FILE = "README.md"
 # The generated block of README warnings, placed at the end of the README
 README_WARNINGS_START = "<!-- x-readme:warnings:start -->"
 README_WARNINGS_END = "<!-- x-readme:warnings:end -->"
-RE_README_WARNINGS = re.compile(
-    rf"\n*{re.escape(README_WARNINGS_START)}.*?{re.escape(README_WARNINGS_END)}\n*", re.S
-)
+RE_README_WARNINGS = re.compile(rf"\n*{re.escape(README_WARNINGS_START)}.*?{re.escape(README_WARNINGS_END)}\n*", re.S)
 # The UI shows what follows the README's first </h1> and removes the tags not in this list
 # https://github.com/truenas/webui/blob/459561a05754239e04c7e8a09d718f1594002c0e/src/app/pages/apps/components/app-detail-view/app-details-header/app-details-header.component.ts#L48
 README_ALLOWED_TAGS = {"a", "b", "br", "em", "i", "p", "strong"}
@@ -793,7 +791,7 @@ def validate_app_lib(app: App) -> None:
             if relative or any(name.split(".")[0] in siblings for name in names):
                 raise ValueError(
                     f"{lib_file}:{node.lineno} imports another module of the app library. "
-                    f"Use the modules passed through ix_lib.{app.train}[\"{app.name}\"] instead"
+                    f'Use the modules passed through ix_lib.{app.train}["{app.name}"] instead'
                 )
 
 

@@ -1,570 +1,268 @@
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 import json
-from dataclasses import dataclass, field
-from typing import Dict, List, Any, Optional, Callable, Union
+from typing import Any
+
+Fail = Callable[[str], Any]
 
 
-# Keep the original constants but with better organization
-class PublicIPProviders:
-    """Centralized definition of all public IP provider configurations"""
-
-    DNS = ["all", "cloudflare", "opendns"]
-    IPV4_HTTP = ["all", "ipleak", "ipify", "icanhazip", "ident", "nnev", "wtfismyip", "seeip"]
-    IPV6_HTTP = ["all", "ipleak", "ipify", "icanhazip", "ident", "nnev", "wtfismyip", "seeip"]
-    FETCHERS = ["all", "http", "dns"]
-    HTTP = [
-        "all",
-        "custom",
-        "ipify",
-        "ifconfig",
-        "ipinfo",
-        "spdyn",
-        "ipleak",
-        "icanhazip",
-        "ident",
-        "nnev",
-        "wtfismyip",
-        "seeip",
-        "changeip",
-    ]
+@dataclass(frozen=True)
+class Field:
+    key: str  # key in ddns-updater's config
+    ui_key: str  # key in the app values
+    convert: Callable[[Any], Any] = str
+    default: Any = None
 
 
-class IPVersions:
-    """Valid IP version specifications"""
-
-    UNSPECIFIED = ""
-    IPV4 = "ipv4"
-    IPV6 = "ipv6"
-
-    ALL = [UNSPECIFIED, IPV4, IPV6]
+@dataclass(frozen=True)
+class Provider:
+    required: Sequence[Field] = ()
+    optional: Sequence[Field] = ()
+    # Alternative credential sets, the first one that is fully set is used
+    combos: Sequence[Sequence[Field]] = ()
 
 
-class FieldType:
-    """Field type constants"""
-
-    STRING = "str"
-    INTEGER = "int"
-    BOOLEAN = "bool"
-
-
-@dataclass
-class ProviderField:
-    """Represents a configuration field for a provider"""
-
-    provider_key: str
-    ui_key: str
-    field_type: str = FieldType.STRING
-    default: Optional[Any] = None
-    func: Optional[Callable] = None
-
-
-@dataclass
-class ProviderCombo:
-    """Represents an authentication combination"""
-
-    required: List[ProviderField]
-    optional: List[ProviderField] = field(default_factory=list)
-
-
-@dataclass
-class ProviderSchema:
-    """Schema definition for a DNS provider"""
-
-    required: List[ProviderField] = field(default_factory=list)
-    optional: List[ProviderField] = field(default_factory=list)
-    combos: List[ProviderCombo] = field(default_factory=list)
-
-
-# Convert the old dictionary schema to use dataclasses
-providers_schema: Dict[str, ProviderSchema] = {
-    "aliyun": ProviderSchema(
-        required=[
-            ProviderField("access_key_id", "aliyun_access_key"),
-            ProviderField("access_secret", "aliyun_secret_key"),
-        ],
+PROVIDERS: dict[str, Provider] = {
+    "aliyun": Provider(
+        required=[Field("access_key_id", "aliyun_access_key"), Field("access_secret", "aliyun_secret_key")],
     ),
-    "allinkl": ProviderSchema(
-        required=[
-            ProviderField("username", "allinkl_username"),
-            ProviderField("password", "allinkl_password"),
-        ],
+    "allinkl": Provider(
+        required=[Field("username", "allinkl_username"), Field("password", "allinkl_password")],
     ),
-    "changeip": ProviderSchema(
-        required=[
-            ProviderField("username", "changeip_username"),
-            ProviderField("password", "changeip_password"),
-        ],
+    "changeip": Provider(
+        required=[Field("username", "changeip_username"), Field("password", "changeip_password")],
     ),
-    "cloudflare": ProviderSchema(
-        required=[
-            ProviderField("zone_identifier", "cloudflare_zone_id"),
-            ProviderField("ttl", "cloudflare_ttl", FieldType.INTEGER),
-        ],
-        optional=[ProviderField("proxied", "cloudflare_proxied", FieldType.BOOLEAN)],
+    "cloudflare": Provider(
+        required=[Field("zone_identifier", "cloudflare_zone_id"), Field("ttl", "cloudflare_ttl", int)],
+        optional=[Field("proxied", "cloudflare_proxied", bool)],
         combos=[
-            ProviderCombo([ProviderField("token", "cloudflare_token")]),
-            ProviderCombo([ProviderField("user_service_key", "cloudflare_user_service_key")]),
-            ProviderCombo(
-                [
-                    ProviderField("email", "cloudflare_email"),
-                    ProviderField("key", "cloudflare_api_key"),
-                ]
-            ),
+            [Field("token", "cloudflare_token")],
+            [Field("user_service_key", "cloudflare_user_service_key")],
+            [Field("email", "cloudflare_email"), Field("key", "cloudflare_api_key")],
         ],
     ),
-    "dd24": ProviderSchema(
-        required=[ProviderField("password", "dd24_password")],
+    "dd24": Provider(required=[Field("password", "dd24_password")]),
+    "ddnss": Provider(
+        required=[Field("username", "ddnss_username"), Field("password", "ddnss_password")],
+        optional=[Field("dual_stack", "ddnss_dual_stack", bool, default=False)],
     ),
-    "ddnss": ProviderSchema(
+    "desec": Provider(required=[Field("token", "desec_token")]),
+    "digitalocean": Provider(required=[Field("token", "digital_ocean_token")]),
+    "dnsomatic": Provider(
+        required=[Field("username", "dnsomatic_username"), Field("password", "dnsomatic_password")],
+    ),
+    "dnspod": Provider(required=[Field("token", "dnspod_token")]),
+    "domeneshop": Provider(
+        required=[Field("token", "domeneshop_token"), Field("secret", "domeneshop_secret")],
+    ),
+    "dondominio": Provider(
+        required=[Field("username", "dondominio_username"), Field("password", "dondominio_password")],
+    ),
+    "dreamhost": Provider(required=[Field("key", "dreamhost_key")]),
+    "duckdns": Provider(required=[Field("token", "duckdns_token")]),
+    "dyn": Provider(
+        required=[Field("client_key", "dyn_client_key"), Field("username", "dyn_username")],
+    ),
+    "dynu": Provider(
+        required=[Field("username", "dynu_username"), Field("password", "dynu_password")],
+        optional=[Field("group", "dynu_group")],
+    ),
+    "dynv6": Provider(required=[Field("token", "dynv6_token")]),
+    "easydns": Provider(
+        required=[Field("username", "easydns_username"), Field("token", "easydns_token")],
+    ),
+    "freedns": Provider(required=[Field("token", "freedns_token")]),
+    "gandi": Provider(
+        required=[Field("ttl", "gandi_ttl", int)],
+        combos=[[Field("personal_access_token", "gandi_personal_access_token")]],
+    ),
+    "gcp": Provider(
         required=[
-            ProviderField("username", "ddnss_username"),
-            ProviderField("password", "ddnss_password"),
-        ],
-        optional=[
-            ProviderField("dual_stack", "ddnss_dual_stack", FieldType.BOOLEAN, default=False),
+            Field("project", "gcp_project"),
+            Field("zone", "gcp_zone"),
+            Field("credentials", "gcp_credentials", json.loads),
         ],
     ),
-    "desec": ProviderSchema(
-        required=[ProviderField("token", "desec_token")],
+    "godaddy": Provider(
+        required=[Field("key", "godaddy_key"), Field("secret", "godaddy_secret")],
     ),
-    "digitalocean": ProviderSchema(
-        required=[ProviderField("token", "digital_ocean_token")],
+    "goip": Provider(
+        required=[Field("username", "goip_username"), Field("password", "goip_password")],
     ),
-    "dnsomatic": ProviderSchema(
+    "he": Provider(required=[Field("password", "he_password")]),
+    "hetznercloud": Provider(
+        required=[Field("token", "hetznercloud_token")],
+        optional=[Field("ttl", "hetznercloud_ttl", int)],
+    ),
+    "infomaniak": Provider(
+        required=[Field("username", "infomaniak_username"), Field("password", "infomaniak_password")],
+    ),
+    "inwx": Provider(
+        required=[Field("username", "inwx_username"), Field("password", "inwx_password")],
+    ),
+    "ionos": Provider(required=[Field("api_key", "ionos_api_key")]),
+    "ipv64": Provider(required=[Field("key", "ipv64_key")]),
+    "linode": Provider(required=[Field("token", "linode_token")]),
+    "loopia": Provider(
+        required=[Field("username", "loopia_username"), Field("password", "loopia_password")],
+    ),
+    "luadns": Provider(
+        required=[Field("token", "luadns_token"), Field("email", "luadns_email")],
+    ),
+    "myaddr": Provider(required=[Field("key", "myaddr_key")]),
+    "namecheap": Provider(required=[Field("password", "namecheap_password")]),
+    "name.com": Provider(
         required=[
-            ProviderField("username", "dnsomatic_username"),
-            ProviderField("password", "dnsomatic_password"),
+            Field("token", "namecom_token"),
+            Field("username", "namecom_username"),
+            Field("ttl", "namecom_ttl", int),
         ],
     ),
-    "dnspod": ProviderSchema(
-        required=[ProviderField("token", "dnspod_token")],
+    "namesilo": Provider(
+        required=[Field("key", "namesilo_key")],
+        optional=[Field("ttl", "namesilo_ttl", int)],
     ),
-    "domeneshop": ProviderSchema(
+    "netcup": Provider(
         required=[
-            ProviderField("token", "domeneshop_token"),
-            ProviderField("secret", "domeneshop_secret"),
+            Field("api_key", "netcup_api_key"),
+            Field("password", "netcup_password"),
+            Field("customer_number", "netcup_customer_number"),
         ],
     ),
-    "dondominio": ProviderSchema(
-        required=[
-            ProviderField("username", "dondominio_username"),
-            ProviderField("password", "dondominio_password"),
-        ],
+    "njalla": Provider(required=[Field("key", "njalla_key")]),
+    "noip": Provider(
+        required=[Field("username", "noip_username"), Field("password", "noip_password")],
     ),
-    "dreamhost": ProviderSchema(
-        required=[ProviderField("key", "dreamhost_key")],
+    "nowdns": Provider(
+        required=[Field("username", "nowdns_username"), Field("password", "nowdns_password")],
     ),
-    "duckdns": ProviderSchema(
-        required=[ProviderField("token", "duckdns_token")],
+    "opendns": Provider(
+        required=[Field("username", "opendns_username"), Field("password", "opendns_password")],
     ),
-    "dyn": ProviderSchema(
-        required=[
-            ProviderField("client_key", "dyn_client_key"),
-            ProviderField("username", "dyn_username"),
-        ],
-    ),
-    "dynu": ProviderSchema(
-        required=[
-            ProviderField("username", "dynu_username"),
-            ProviderField("password", "dynu_password"),
-        ],
-        optional=[ProviderField("group", "dynu_group")],
-    ),
-    "dynv6": ProviderSchema(
-        required=[ProviderField("token", "dynv6_token")],
-    ),
-    "easydns": ProviderSchema(
-        required=[
-            ProviderField("username", "easydns_username"),
-            ProviderField("token", "easydns_token"),
-        ],
-    ),
-    "freedns": ProviderSchema(
-        required=[ProviderField("token", "freedns_token")],
-    ),
-    "gandi": ProviderSchema(
-        required=[
-            ProviderField("ttl", "gandi_ttl", FieldType.INTEGER),
-        ],
+    "ovh": Provider(
+        required=[Field("mode", "ovh_mode")],
         combos=[
-            ProviderCombo([ProviderField("personal_access_token", "gandi_personal_access_token")]),
+            [Field("username", "ovh_username"), Field("password", "ovh_password")],
+            [
+                Field("api_endpoint", "ovh_api_endpoint"),
+                Field("app_key", "ovh_app_key"),
+                Field("app_secret", "ovh_app_secret"),
+                Field("consumer_key", "ovh_consumer_key"),
+            ],
         ],
     ),
-    "gcp": ProviderSchema(
+    "porkbun": Provider(
+        required=[Field("api_key", "porkbun_api_key"), Field("secret_api_key", "porkbun_secret_api_key")],
+        optional=[Field("ttl", "porkbun_ttl", int)],
+    ),
+    "route53": Provider(
         required=[
-            ProviderField("project", "gcp_project"),
-            ProviderField("zone", "gcp_zone"),
-            ProviderField("credentials", "gcp_credentials", func=json.loads),
+            Field("access_key", "route53_access_key"),
+            Field("secret_key", "route53_secret_key"),
+            Field("zone_id", "route53_zone_id"),
         ],
+        optional=[Field("ttl", "route53_ttl", int)],
     ),
-    "godaddy": ProviderSchema(
+    "scaleway": Provider(
+        required=[Field("secret_key", "scaleway_secret_key")],
+        optional=[Field("ttl", "scaleway_ttl", int)],
+    ),
+    "selfhost.de": Provider(
+        required=[Field("username", "selfhostde_username"), Field("password", "selfhostde_password")],
+    ),
+    "servercow": Provider(
         required=[
-            ProviderField("key", "godaddy_key"),
-            ProviderField("secret", "godaddy_secret"),
+            Field("username", "servercow_username"),
+            Field("password", "servercow_password"),
+            Field("ttl", "servercow_ttl", int),
         ],
     ),
-    "goip": ProviderSchema(
-        required=[
-            ProviderField("username", "goip_username"),
-            ProviderField("password", "goip_password"),
-        ],
+    "spaceship": Provider(
+        required=[Field("api_key", "spaceship_api_key"), Field("api_secret", "spaceship_api_secret")],
+        optional=[Field("ttl", "spaceship_ttl", int)],
     ),
-    "he": ProviderSchema(
-        required=[ProviderField("password", "he_password")],
-    ),
-    "hetznercloud": ProviderSchema(
-        required=[ProviderField("token", "hetznercloud_token")],
-        optional=[ProviderField("ttl", "hetznercloud_ttl", FieldType.INTEGER)],
-    ),
-    "infomaniak": ProviderSchema(
-        required=[
-            ProviderField("username", "infomaniak_username"),
-            ProviderField("password", "infomaniak_password"),
-        ],
-    ),
-    "inwx": ProviderSchema(
-        required=[
-            ProviderField("username", "inwx_username"),
-            ProviderField("password", "inwx_password"),
-        ],
-    ),
-    "ionos": ProviderSchema(
-        required=[ProviderField("api_key", "ionos_api_key")],
-    ),
-    "ipv64": ProviderSchema(
-        required=[ProviderField("key", "ipv64_key")],
-    ),
-    "linode": ProviderSchema(
-        required=[ProviderField("token", "linode_token")],
-    ),
-    "loopia": ProviderSchema(
-        required=[
-            ProviderField("username", "loopia_username"),
-            ProviderField("password", "loopia_password"),
-        ],
-    ),
-    "luadns": ProviderSchema(
-        required=[
-            ProviderField("token", "luadns_token"),
-            ProviderField("email", "luadns_email"),
-        ],
-    ),
-    "myaddr": ProviderSchema(
-        required=[ProviderField("key", "myaddr_key")],
-    ),
-    "namecheap": ProviderSchema(
-        required=[ProviderField("password", "namecheap_password")],
-    ),
-    "name.com": ProviderSchema(
-        required=[
-            ProviderField("token", "namecom_token"),
-            ProviderField("username", "namecom_username"),
-            ProviderField("ttl", "namecom_ttl", FieldType.INTEGER),
-        ],
-    ),
-    "namesilo": ProviderSchema(
-        required=[ProviderField("key", "namesilo_key")],
-        optional=[ProviderField("ttl", "namesilo_ttl", FieldType.INTEGER)],
-    ),
-    "netcup": ProviderSchema(
-        required=[
-            ProviderField("api_key", "netcup_api_key"),
-            ProviderField("password", "netcup_password"),
-            ProviderField("customer_number", "netcup_customer_number"),
-        ],
-    ),
-    "njalla": ProviderSchema(
-        required=[ProviderField("key", "njalla_key")],
-    ),
-    "noip": ProviderSchema(
-        required=[
-            ProviderField("username", "noip_username"),
-            ProviderField("password", "noip_password"),
-        ],
-    ),
-    "nowdns": ProviderSchema(
-        required=[
-            ProviderField("username", "nowdns_username"),
-            ProviderField("password", "nowdns_password"),
-        ],
-    ),
-    "opendns": ProviderSchema(
-        required=[
-            ProviderField("username", "opendns_username"),
-            ProviderField("password", "opendns_password"),
-        ],
-    ),
-    "ovh": ProviderSchema(
-        required=[ProviderField("mode", "ovh_mode")],
+    "spdyn": Provider(
         combos=[
-            ProviderCombo(
-                [
-                    ProviderField("username", "ovh_username"),
-                    ProviderField("password", "ovh_password"),
-                ]
-            ),
-            ProviderCombo(
-                [
-                    ProviderField("api_endpoint", "ovh_api_endpoint"),
-                    ProviderField("app_key", "ovh_app_key"),
-                    ProviderField("app_secret", "ovh_app_secret"),
-                    ProviderField("consumer_key", "ovh_consumer_key"),
-                ]
-            ),
+            [Field("token", "spdyn_token")],
+            [Field("user", "spdyn_username"), Field("password", "spdyn_password")],
         ],
     ),
-    "porkbun": ProviderSchema(
-        required=[
-            ProviderField("api_key", "porkbun_api_key"),
-            ProviderField("secret_api_key", "porkbun_secret_api_key"),
-        ],
-        optional=[ProviderField("ttl", "porkbun_ttl", FieldType.INTEGER)],
+    "strato": Provider(required=[Field("password", "strato_password")]),
+    "variomedia": Provider(
+        required=[Field("password", "variomedia_password"), Field("email", "variomedia_email")],
     ),
-    "route53": ProviderSchema(
-        required=[
-            ProviderField("access_key", "route53_access_key"),
-            ProviderField("secret_key", "route53_secret_key"),
-            ProviderField("zone_id", "route53_zone_id"),
-        ],
-        optional=[ProviderField("ttl", "route53_ttl", FieldType.INTEGER)],
+    "vercel": Provider(
+        required=[Field("token", "vercel_token")],
+        optional=[Field("team_id", "vercel_team_id"), Field("ttl", "vercel_ttl", int)],
     ),
-    "scaleway": ProviderSchema(
-        required=[ProviderField("secret_key", "scaleway_secret_key")],
-        optional=[ProviderField("ttl", "scaleway_ttl", FieldType.INTEGER)],
+    "vultr": Provider(
+        required=[Field("apikey", "vultr_api_key")],
+        optional=[Field("ttl", "vultr_ttl", int)],
     ),
-    "selfhost.de": ProviderSchema(
-        required=[
-            ProviderField("username", "selfhostde_username"),
-            ProviderField("password", "selfhostde_password"),
-        ],
-    ),
-    "servercow": ProviderSchema(
-        required=[
-            ProviderField("username", "servercow_username"),
-            ProviderField("password", "servercow_password"),
-            ProviderField("ttl", "servercow_ttl", FieldType.INTEGER),
-        ],
-    ),
-    "spaceship": ProviderSchema(
-        required=[
-            ProviderField("api_key", "spaceship_api_key"),
-            ProviderField("api_secret", "spaceship_api_secret"),
-        ],
-        optional=[ProviderField("ttl", "spaceship_ttl", FieldType.INTEGER)],
-    ),
-    "spdyn": ProviderSchema(
-        combos=[
-            ProviderCombo([ProviderField("token", "spdyn_token")]),
-            ProviderCombo(
-                [
-                    ProviderField("user", "spdyn_username"),
-                    ProviderField("password", "spdyn_password"),
-                ]
-            ),
-        ],
-    ),
-    "strato": ProviderSchema(
-        required=[ProviderField("password", "strato_password")],
-    ),
-    "variomedia": ProviderSchema(
-        required=[
-            ProviderField("password", "variomedia_password"),
-            ProviderField("email", "variomedia_email"),
-        ],
-    ),
-    "vercel": ProviderSchema(
-        required=[ProviderField("token", "vercel_token")],
-        optional=[
-            ProviderField("team_id", "vercel_team_id"),
-            ProviderField("ttl", "vercel_ttl", FieldType.INTEGER),
-        ],
-    ),
-    "vultr": ProviderSchema(
-        required=[ProviderField("apikey", "vultr_api_key")],
-        optional=[ProviderField("ttl", "vultr_ttl", FieldType.INTEGER)],
-    ),
-    "zoneedit": ProviderSchema(
-        required=[
-            ProviderField("username", "zoneedit_username"),
-            ProviderField("token", "zoneedit_token"),
-        ],
+    "zoneedit": Provider(
+        required=[Field("username", "zoneedit_username"), Field("token", "zoneedit_token")],
     ),
 }
 
+# env name: (values key, label)
+PUBLIC_IP_ENVS = {
+    "PUBLICIP_DNS_PROVIDERS": ("public_ip_dns_providers", "Public IP DNS Providers"),
+    "PUBLICIP_HTTP_PROVIDERS": ("public_ip_http_providers", "Public IP HTTP Providers"),
+    "PUBLICIPV4_HTTP_PROVIDERS": ("public_ipv4_http_providers", "Public IPv4 HTTP Providers"),
+    "PUBLICIPV6_HTTP_PROVIDERS": ("public_ipv6_http_providers", "Public IPv6 HTTP Providers"),
+    "PUBLICIP_FETCHERS": ("public_ip_fetchers", "Public IP Fetchers"),
+}
 
-class Config:
-    def __init__(self, tpl, values):
-        self.notes = tpl.notes
-        self.fail = tpl.funcs["fail"]
-        self.values = values
 
-    def validate_public_ip_providers(
-        self, items: List[Dict[str, Any]], valid: List[str], category: str = "", allow_custom: bool = False
-    ) -> None:
+def public_ip_providers(fail: Fail, label: str, items: Sequence[Mapping[str, Any]]) -> str:
+    # Provider names are limited by the questions enum, only what it can't express is checked here
+    if len(items) > 1 and any(item["provider"] == "all" for item in items):
+        fail(f"Expected only 1 item in [{label}] with [provider] set to [all], got [{len(items)}]")
 
-        for item in items:
-            if not item.get("provider"):
-                self.fail(f"Expected [provider] to be set for [{category}]")
+    result = []
+    for item in items:
+        if item["provider"] != "custom":
+            result.append(item["provider"])
+            continue
+        custom = item.get("custom") or ""
+        if not custom.startswith("url:"):
+            fail(f"Expected [custom] to start with [url:] when [provider] is [custom] for [{label}]")
+        result.append(custom)
+    return ",".join(result)
 
-            if item["provider"] == "custom":
-                if not allow_custom:
-                    self.fail(f"Custom provider is not supported for [{category}]")
-                else:
-                    if not item.get("custom"):
-                        self.fail(f"Expected [custom] to be set when public ip provider is [custom] for [{category}]")
-                    if not item["custom"].startswith("url:"):
-                        self.fail(f"Expected [custom] to start with [url:] for [{category}]")
 
-            if item["provider"] == "all":
-                if len(items) > 1:
-                    self.fail(f"Expected only 1 item in [{category}] with [provider] set to [all], got [{len(items)}]")
+def provider_config(fail: Fail, item: Mapping[str, Any]) -> dict[str, Any]:
+    name = item["provider"]
+    provider = PROVIDERS[name]
 
-            if item["provider"] not in valid:
-                self.fail(
-                    f"Expected [provider] to be one of [{', '.join(valid)}], got [{item['provider']}] for [{category}]"
-                )
+    def required(field: Field) -> Any:
+        if not item.get(field.ui_key):
+            fail(f"Expected [{field.ui_key}] to be set for [{name}]")
+        return field.convert(item[field.ui_key])
 
-    def get_public_ip_providers(self, category: str, items: List[Dict[str, Any]]) -> str:
-        items = items or []
-        result = []
+    result = {
+        "provider": name,
+        "domain": required(Field("domain", "domain")),
+        "ip_version": item.get("ip_version", ""),
+        "ipv6_suffix": item.get("ipv6_suffix", ""),
+    }
+    result.update({field.key: required(field) for field in provider.required})
+    for field in provider.optional:
+        if field.ui_key in item:
+            result[field.key] = field.convert(item[field.ui_key])
+        elif field.default is not None:
+            result[field.key] = field.default
 
-        if category == "PUBLICIP_DNS_PROVIDERS":
-            self.validate_public_ip_providers(
-                items, PublicIPProviders.DNS, "Public IP DNS Providers", allow_custom=True
-            )
-        elif category == "PUBLICIP_HTTP_PROVIDERS":
-            self.validate_public_ip_providers(
-                items, PublicIPProviders.HTTP, "Public IP HTTP Providers", allow_custom=True
-            )
-        elif category == "PUBLICIPV4_HTTP_PROVIDERS":
-            self.validate_public_ip_providers(
-                items, PublicIPProviders.IPV4_HTTP, "Public IPv4 HTTP Providers", allow_custom=True
-            )
-        elif category == "PUBLICIPV6_HTTP_PROVIDERS":
-            self.validate_public_ip_providers(
-                items, PublicIPProviders.IPV6_HTTP, "Public IPv6 HTTP Providers", allow_custom=True
-            )
-        elif category == "PUBLICIP_FETCHERS":
-            self.validate_public_ip_providers(
-                items, PublicIPProviders.FETCHERS, "Public IP Fetchers", allow_custom=True
-            )
-
-        for item in items:
-            if item["provider"] == "custom":
-                result.append(item["custom"])
-            else:
-                result.append(item["provider"])
-
-        return ",".join(result)
-
-    def get_providers_config(self, items: List[Dict[str, Any]]) -> Dict[str, Any]:
-        items = items or []
-        result = []
-
-        for item in items:
-            if item["provider"] not in providers_schema.keys():
-                self.fail(
-                    f"Expected [provider] to be one of [{', '.join(providers_schema.keys())}], got [{item['provider']}]"
-                )
-
-            if not item.get("domain", ""):
-                self.fail(f"Expected [domain] to be set for provider [{item['provider']}]")
-
-            if not item.get("ip_version", "") in IPVersions.ALL:
-                self.fail(
-                    f"Expected [ip_version] to be one of [{', '.join(IPVersions.ALL)}], got [{item['ip_version']}]"
-                )
-
-            result.append(
-                {
-                    "provider": item["provider"],
-                    "domain": item["domain"],
-                    "ip_version": item.get("ip_version", ""),
-                    "ipv6_suffix": item.get("ipv6_suffix", ""),
-                    **self.get_provider_config(item),
-                }
-            )
-
-        return {"settings": result}
-
-    def required_key(self, item: Dict[str, Any], key: str) -> Any:
-        if not item.get(key):
-            self.fail(f"Expected [{key}] to be set for [{item['provider']}]")
-        return item[key]
-
-    def get_provider_config(self, item: Dict[str, Any]) -> Dict[str, Any]:
-        if item["provider"] not in providers_schema:
-            self.fail(
-                f"Expected [provider] to be one of [{', '.join(providers_schema.keys())}], got [{item['provider']}]"
-            )
-
-        result = {}
-        provider_data = providers_schema[item["provider"]]
-
-        # Process required fields
-        for required_field in provider_data.required:
-            value = self.required_key(item, required_field.ui_key)
-            result[required_field.provider_key] = self._convert_field_value(value, required_field)
-
-        # Process optional fields
-        result.update(self.get_optional_data(item, provider_data))
-
-        combo_data = {}
-        for combo in provider_data.combos:
-            if combo_data:
-                break
-
-            combo_data = self.get_combo_data(item, combo)
-            # Go to next combo
-            if not combo_data:
-                continue
-
-            result.update(combo_data)
-            result.update(self.get_optional_data(item, combo))
-
-        if not combo_data and provider_data.combos:
-            self.fail(
-                f"Expected provider [{item['provider']}] to have at least one of the following combinations: "
-                + f"{', '.join(self.get_combos_printout(provider_data.combos))}"
-            )
-
-        return result
-
-    def get_combo_data(self, item: Dict[str, Any], combo: ProviderCombo) -> Dict[str, Any]:
-        """Get combo authentication data"""
-        result = {}
-        for required_field in combo.required:
-            if required_field.ui_key not in item or item[required_field.ui_key] == "":
-                return {}
-            result[required_field.provider_key] = self._convert_field_value(
-                self.required_key(item, required_field.ui_key), required_field
-            )
-        return result
-
-    def get_optional_data(self, item: Dict[str, Any], data: Union[ProviderSchema, ProviderCombo]) -> Dict[str, Any]:
-        result = {}
-        for optional_field in data.optional:
-            if optional_field.ui_key in item:
-                result[optional_field.provider_key] = self._convert_field_value(
-                    item[optional_field.ui_key], optional_field
-                )
-            elif optional_field.default is not None:
-                result[optional_field.provider_key] = optional_field.default
-        return result
-
-    def get_combos_printout(self, combos: List[ProviderCombo]) -> List[str]:
-        result = []
-        for combo in combos:
-            result.append(f"[{', '.join([field.provider_key for field in combo.required])}]")
-        return result
-
-    def _convert_field_value(self, value: Any, field: ProviderField) -> Any:
-        """Convert field value to appropriate type"""
-        if field.func:
-            return field.func(value)
-
-        if field.field_type == FieldType.INTEGER:
-            return int(value)
-        elif field.field_type == FieldType.BOOLEAN:
-            return bool(value)
+    if provider.combos:
+        combo = next((c for c in provider.combos if all(item.get(f.ui_key, "") != "" for f in c)), None)
+        if combo is None:
+            options = ", ".join(f"[{', '.join(f.key for f in c)}]" for c in provider.combos)
+            fail(f"Expected provider [{name}] to have at least one of the following combinations: {options}")
         else:
-            return str(value)
+            result.update({field.key: required(field) for field in combo})
+
+    return result
+
+
+def providers_config(fail: Fail, items: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    return {"settings": [provider_config(fail, item) for item in items]}

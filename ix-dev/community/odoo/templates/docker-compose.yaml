@@ -24,12 +24,36 @@
 {% do c1.set_user(values.consts.run_as_user, values.consts.run_as_group) %}
 {% do c1.depends.add_dependency(values.consts.postgres_container_name, "service_healthy") %}
 
-{% do c1.configs.add("config", conf(tpl.funcs, values), values.consts.conf_file_path) %}
+{# The image entrypoint's wait-for-psql.py crashes when ODOO_RC has no [options] section; postgres health is already a dependency #}
+{% do c1.set_entrypoint(["odoo"]) %}
 {% do c1.set_command(["--without-demo=all", "--init=base"]) %}
 
 {% do c1.healthcheck.set_test("curl", {"port": values.network.web_port.port_number, "path": "/web/health"}) %}
 
-{% do c1.environment.add_env("ODOO_RC", values.consts.conf_file_path) %}
+{% set user_conf_path = "%s/odoo.conf"|format(values.consts.data_path) %}
+{% set conf_text = conf(tpl.funcs, values) %}
+{% do c1.environment.add_env("ODOO_RC", values.consts.conf_file_path if values.odoo.additional_conf else user_conf_path) %}
+{% if values.odoo.additional_conf %}
+  {% do c1.configs.add("config", conf_text, values.consts.conf_file_path) %}
+  {% do tpl.notes.add_deprecation(
+    "Additional File Configuration Options will be removed in the future. "
+    "Move them under an [options] section in [%s] in the Odoo Data storage and clear them from the app configuration. "
+    "That file is not read while these options are set. "
+    "You can copy and paste this:\n\n  ```ini\n%s\n  ```" | format(user_conf_path, conf_text | trim | indent(2, true))
+  ) %}
+{% endif %}
+
+{% do c1.environment.add_env("ODOO_DATA_DIR", values.consts.data_path) %}
+{% do c1.environment.add_env("ODOO_ADDONS_PATH", values.consts.addons_path) %}
+{% do c1.environment.add_env("ODOO_HTTP_ENABLE", "True") %}
+{% do c1.environment.add_env("ODOO_HTTP_INTERFACE", "0.0.0.0") %}
+{% do c1.environment.add_env("ODOO_HTTP_PORT", values.network.web_port.port_number) %}
+{% do c1.environment.add_env("PGHOST", values.consts.postgres_container_name) %}
+{% do c1.environment.add_env("PGPORT", postgres.get_port()) %}
+{% do c1.environment.add_env("PGSSLMODE", "disable") %}
+{% do c1.environment.add_env("PGDATABASE", values.consts.db_name) %}
+{% do c1.environment.add_env("PGUSER", values.consts.db_user) %}
+{% do c1.environment.add_env("PGPASSWORD", values.odoo.db_password) %}
 {% do c1.environment.add_user_envs(values.odoo.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}

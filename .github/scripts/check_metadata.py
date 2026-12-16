@@ -12,8 +12,8 @@ import argparse
 import subprocess
 import sys
 
-import generate_metadata
 from common import APPS_ROOT_DIR
+import generate_metadata
 
 
 def git_diff(path) -> str:

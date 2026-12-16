@@ -1,8 +1,8 @@
 """Shared constants and helpers of the .github/scripts tools."""
 
 import os
-import shlex
 from pathlib import Path
+import shlex
 
 import yaml
 
@@ -64,9 +64,7 @@ def render_app_cmd(app_path: Path | str, values_path: Path | str, readme: bool =
     # Drop to the host user so the rendered files are owned by it, keeping the socket's group
     # so the renderer can still reach docker. The group is read inside the container, it is not
     # always the host's (eg Docker Desktop shows the socket as root:root, Linux keeps the docker group)
-    drop_privs = (
-        f"setpriv --reuid={os.getuid()} --regid={os.getgid()} --groups=$(stat -c %g /var/run/docker.sock) --"
-    )
+    drop_privs = f"setpriv --reuid={os.getuid()} --regid={os.getgid()} --groups=$(stat -c %g /var/run/docker.sock) --"
     options = ["-v=/var/run/docker.sock:/var/run/docker.sock:ro", "--entrypoint=/bin/bash"]
     if readme:
         options.append("-e=IX_RENDER_README=1")

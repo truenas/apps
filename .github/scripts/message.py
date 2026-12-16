@@ -1,9 +1,9 @@
-import sys
 import json
+import sys
 
 
 def get_files_from_file(file: str):
-    with open(file, "r") as f:
+    with open(file) as f:
         json_files = f.read()
 
     try:

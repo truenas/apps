@@ -7,9 +7,8 @@
 # ]
 # ///
 
-import sys
-
 from collections import defaultdict
+import sys
 
 from common import APPS_ROOT_DIR, QUESTIONS_FILE, read_yaml
 

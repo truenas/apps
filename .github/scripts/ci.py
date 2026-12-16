@@ -7,19 +7,17 @@
 # ]
 # ///
 
-import subprocess
 import argparse
-import platform
-import secrets
-import shutil
-import shlex
 import copy
 import json
-import yaml
-import sys
 import os
+import platform
+import secrets
+import shlex
+import shutil
+import subprocess
+import sys
 
-import generate_metadata
 from common import (
     APPS_ROOT_DIR,
     CONTAINER_IMAGE,
@@ -29,7 +27,9 @@ from common import (
     YAML_LOADER,
     render_app_cmd,
 )
+import generate_metadata
 from prepare_libs import prepare_app_libs
+import yaml
 
 CHANGE_PLATFORM_FOR_IMAGES = [
     "chaptarr/chaptarr",
@@ -138,9 +138,7 @@ def replace_platform_in_service(svc):
     svc_copy = copy.deepcopy(svc)
     image = svc.get("image", "")
     if not image:
-        print_stderr(
-            "No image found in service definition. Skipping platform replacement."
-        )
+        print_stderr("No image found in service definition. Skipping platform replacement.")
         sys.exit(1)
     repo = image.split(":")[0]
     if repo in CHANGE_PLATFORM_FOR_IMAGES:
@@ -154,10 +152,7 @@ def add_docker_socket_group_to_service(svc):
     # Rootless containers need the socket's group to reach docker. The runner's
     # docker group id is not stable, so read it from the socket instead of
     # hardcoding it in the app templates.
-    mounts_socket = any(
-        isinstance(vol, dict) and vol.get("source") == DOCKER_SOCKET
-        for vol in svc.get("volumes", [])
-    )
+    mounts_socket = any(isinstance(vol, dict) and vol.get("source") == DOCKER_SOCKET for vol in svc.get("volumes", []))
     if not mounts_socket or not os.path.exists(DOCKER_SOCKET):
         return svc
 
@@ -215,7 +210,7 @@ def render_compose():
 
     template_file = app_dir / RENDERED_COMPOSE_PATH
 
-    with open(template_file, "r") as f:
+    with open(template_file) as f:
         try:
             out = yaml.load(f, Loader=YAML_LOADER)
             # Replace platform on some known images that refuse to work on
@@ -229,10 +224,8 @@ def render_compose():
 
         except yaml.YAMLError as e:
             print_stderr(f"Failed to parse rendered docker-compose file [{e}]")
-            with open(template_file, "r") as f:
-                print_stderr(
-                    f"Syntax Error in rendered docker-compose file:\n{f.read()}"
-                )
+            with open(template_file) as f:
+                print_stderr(f"Syntax Error in rendered docker-compose file:\n{f.read()}")
             sys.exit(1)
 
         if args["render_only_debug"]:
@@ -341,9 +334,7 @@ def get_parsed_containers():
     # Outputs one container per line, in json format
     cmd = f"{get_base_cmd()} ps --all --format json"
     print_cmd(cmd)
-    all_containers = subprocess.run(
-        cmd, shell=True, capture_output=True
-    ).stdout.decode("utf-8")
+    all_containers = subprocess.run(cmd, shell=True, capture_output=True).stdout.decode("utf-8")
     parsed_containers = []
     for line in all_containers.split("\n"):
         if not line:
@@ -480,9 +471,7 @@ def run_app():
             return res.returncode or 99
 
         failed_containers = get_failed_containers()
-        failed_containers_names = "\n".join(
-            [f"\t-{c['Name']} ({c['ID']})" for c in failed_containers]
-        )
+        failed_containers_names = "\n".join([f"\t-{c['Name']} ({c['ID']})" for c in failed_containers])
         if not failed_containers:
             print_stderr("✅ No failed containers found")
 
@@ -492,9 +481,7 @@ def run_app():
                 + f"failed containers that failed to start:\n {failed_containers_names}"
             )
         for container in failed_containers:
-            print_stderr(
-                f"Container [{container['Name']}({container['ID']})] exited. Printing Inspect Data"
-            )
+            print_stderr(f"Container [{container['Name']}({container['ID']})] exited. Printing Inspect Data")
             print_inspect_data(container)
 
         # https://github.com/docker/compose/issues/10596
@@ -537,9 +524,7 @@ def update_metadata():
     print_stderr("Updating app metadata")
     separator_start()
     try:
-        generate_metadata.update_app(
-            app, bump_version=True, set_date_added=False
-        )
+        generate_metadata.update_app(app, bump_version=True, set_date_added=False)
     except Exception as e:
         print_stderr(f"Failed to update app metadata: {e}")
         sys.exit(1)
