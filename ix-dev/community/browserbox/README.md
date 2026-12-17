@@ -15,6 +15,8 @@ This application can be granted additional elevated permissions beyond standard 
 
 The following additional privileges may be enabled from installing this application:
 
+• Disabled Security Profiles
+
 • Host Networking
 
 <!-- x-readme:warnings:end -->
