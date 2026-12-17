@@ -3,10 +3,11 @@
 
 {% set kuvasz_net = tpl.networks.create_internal("kuvasz-net") %}
 
-{% set c1 = tpl.add_container(values.consts.kuvasz_container_name, "image") %}
-{% do c1.add_network(kuvasz_net) %}
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
+
+{% set c1 = tpl.add_container(values.consts.kuvasz_container_name, "image") %}
+{% do c1.add_network(kuvasz_net) %}
 
 {% set pg_config = {
   "user": values.consts.db_user,
@@ -26,31 +27,25 @@
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
 {% do c1.healthcheck.set_test("wget", {"port": values.network.web_port.port_number, "path": "/api/v2/health", "busybox": true}) %}
-{% do c1.depends.add_dependency(values.consts.postgres_container_name, "service_healthy") %}
 {% do c1.depends.add_dependency(values.consts.config_container_name, "service_completed_successfully") %}
+{% do c1.depends.add_dependency(values.consts.postgres_container_name, "service_healthy") %}
+
+{% if values.kuvasz.mount_docker_socket %}
+  {% do c1.add_docker_socket(values.consts.socket_path) %}
+{% endif %}
 
 {% do c1.environment.add_env("MICRONAUT_SERVER_PORT", values.network.web_port.port_number) %}
-{% do c1.environment.add_env("DATABASE_HOST", values.consts.postgres_container_name) %}
-{% do c1.environment.add_env("DATABASE_PORT", postgres.get_port()) %}
-{% do c1.environment.add_env("DATABASE_NAME", values.consts.db_name) %}
-{% do c1.environment.add_env("DATABASE_USER", values.consts.db_user) %}
-{% do c1.environment.add_env("DATABASE_PASSWORD", values.kuvasz.db_password) %}
-{% do c1.environment.add_env("ADMIN_USER", values.kuvasz.admin_user) %}
-{% do c1.environment.add_env("ADMIN_PASSWORD", values.kuvasz.admin_password) %}
+{% do c1.environment.add_env("DATASOURCES_DEFAULT_URL", postgres.get_url("jdbc")) %}
+{% do c1.environment.add_env("DATASOURCES_DEFAULT_USERNAME", values.consts.db_user) %}
+{% do c1.environment.add_env("DATASOURCES_DEFAULT_PASSWORD", values.kuvasz.db_password) %}
+{% do c1.environment.add_env("ADMIN_AUTH_USERNAME", values.kuvasz.admin_user) %}
+{% do c1.environment.add_env("ADMIN_AUTH_PASSWORD", values.kuvasz.admin_password) %}
 {% do c1.environment.add_user_envs(values.kuvasz.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}
 
 {% do c1.add_storage(values.consts.config_path, values.storage.config) %}
 {% do perm_container.add_or_skip_action("config", values.storage.config, perms_config) %}
-
-{% if values.kuvasz.mount_docker_socket %}
-  {% do c1.add_docker_socket(values.consts.socket_path) %}
-  {% set docker_hosts = {"docker-hosts": [{"name": "local", "url": "unix://%s"|format(values.consts.socket_path)}]} %}
-  {% do c1.configs.add("docker-hosts", tpl.funcs.to_yaml(docker_hosts), values.consts.docker_hosts_file, "0444") %}
-  {% do c1.environment.add_env("MICRONAUT_CONFIG_FILES", "%s,%s/kuvasz.yml"|format(values.consts.docker_hosts_file, values.consts.config_path)) %}
-{% endif %}
-{% do tpl.notes.declare_risk("docker_access") %}
 
 {% for store in values.storage.additional_storage %}
   {% do c1.add_storage(store.mount_path, store) %}
@@ -65,5 +60,6 @@
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
+{% do tpl.notes.declare_risk("docker_access") %}
 
 {{ tpl.render() | tojson }}

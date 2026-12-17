@@ -2,13 +2,18 @@
 #!/bin/sh
 set -e
 {%- set config_file = "%s/kuvasz.yml"|format(values.consts.config_path) %}
+{%- set docker = {"name": "tn-local", "url": "unix://%s"|format(values.consts.socket_path)} %}
+
 if [ ! -f "{{ config_file }}" ]; then
   echo "File [{{ config_file }}] does NOT exist. Creating..."
-  cat > "{{ config_file }}" <<'KUVASZ_EOF'
-# Configuration file of Kuvasz, see https://kuvasz-uptime.dev/setup/configuration/
-# Restart the app after you have changed it.
-KUVASZ_EOF
-else
-  echo "File [{{ config_file }}] exists. Keeping it untouched."
+  echo "# Configuration file of Kuvasz, see https://kuvasz-uptime.dev/setup/configuration/" > "{{ config_file }}"
 fi
+
+{%- if values.kuvasz.mount_docker_socket %}
+echo "Adding the [{{ docker.name }}] Docker host to [{{ config_file }}]..."
+yq -i '.["docker-hosts"] = ((.["docker-hosts"] // []) | map(select(.name != "{{ docker.name }}")) + [{{ docker|tojson }}])' "{{ config_file }}"
+{%- else %}
+echo "Removing the [{{ docker.name }}] Docker host from [{{ config_file }}], if present..."
+yq -i 'del(.["docker-hosts"][] | select(.name == "{{ docker.name }}" and .url == "{{ docker.url }}")) | del(.["docker-hosts"] | select(length == 0))' "{{ config_file }}"
+{%- endif %}
 {%- endmacro %}
