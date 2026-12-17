@@ -24,12 +24,11 @@ questions:
           description: Choose a secret token to access the Rustatio web interface and API.
           schema:
             type: string
+            default: ""
             private: true
             required: true
-            empty: false
         - variable: additional_envs
           label: Additional Environment Variables
-          description: Configure additional environment variables for Rustatio.
           schema:
             type: list
             default: []
@@ -48,6 +47,7 @@ questions:
                       label: Value
                       schema:
                         type: string
+
   - variable: run_as
     label: ""
     group: User and Group Configuration
@@ -56,7 +56,7 @@ questions:
       attrs:
         - variable: user
           label: User ID
-          description: The user ID that Rustatio runs as.
+          description: The user id that Rustatio files will be owned by.
           schema:
             type: int
             min: 568
@@ -64,7 +64,7 @@ questions:
             required: true
         - variable: group
           label: Group ID
-          description: The group ID that Rustatio runs as.
+          description: The group id that Rustatio files will be owned by.
           schema:
             type: int
             min: 568
@@ -105,7 +105,7 @@ questions:
                 label: Port Number
                 schema:
                   type: int
-                  default: 30673
+                  default: 30678
                   min: 1
                   max: 65535
                   required: true
@@ -129,6 +129,7 @@ questions:
           description: The docker networks to join
           schema:
             type: list
+            show_if: [["host_network", "=", false]]
             default: []
             items:
               - variable: network
@@ -208,10 +209,17 @@ questions:
                                           "null": true
                                       - variable: priority
                                         label: Priority (Optional)
-                                        description: Indicates in which order Compose connects the service's containers to its networks.
+                                        description: Indicates in which order Compose connects the service’s containers to its networks.
                                         schema:
                                           type: int
                                           "null": true
+        - variable: host_network
+          label: Host Network
+          description: |
+            Bind to the host network. It's recommended to keep this disabled.
+          schema:
+            type: boolean
+            default: false
   - variable: storage
     label: ""
     group: Storage Configuration
@@ -219,8 +227,8 @@ questions:
       type: dict
       attrs:
         - variable: data
-          label: Rustatio Data Storage
-          description: Writable storage for Rustatio settings and saved instances.
+          label: Data Storage
+          description: Writable storage for settings and saved instances.
           schema:
             type: dict
             attrs:
@@ -294,42 +302,13 @@ questions:
                         type: hostpath
                         show_if: [["acl_enable", "=", false]]
                         required: true
-        - variable: watch_enabled
-          label: Enable Watch Folder
-          description: Import torrent files from a dedicated dataset mounted at /torrents.
-          schema:
-            type: boolean
-            default: false
-        - variable: watch
-          label: Watch Folder Storage
-          schema:
-            type: dict
-            show_if: [["watch_enabled", "=", true]]
-            attrs:
-              - variable: type
-                label: Type
-                schema:
-                  type: string
-                  default: host_path
-                  hidden: true
-              - variable: host_path_config
-                label: Host Path Configuration
-                schema:
-                  type: dict
-                  attrs:
-                    - variable: path
-                      label: Watch Folder Host Path
-                      description: Select a dedicated directory writable by the configured user and group.
-                      schema:
-                        type: hostpath
-                        required: true
         - variable: additional_storage
           label: Additional Storage
           schema:
             type: list
             default: []
             items:
-              - variable: storageEntry
+              - variable: storage_entry
                 label: Storage Entry
                 schema:
                   type: dict
@@ -513,7 +492,6 @@ questions:
                         enum:
                           - value: rustatio
                             description: rustatio
-
   - variable: resources
     label: ""
     group: Resources Configuration
@@ -527,7 +505,7 @@ questions:
             attrs:
               - variable: cpus
                 label: CPUs
-                description: CPU limit for Rustatio.
+                description: CPUs limit for Rustatio.
                 schema:
                   type: int
                   default: 2
@@ -537,5 +515,5 @@ questions:
                 description: Memory limit for Rustatio.
                 schema:
                   type: int
-                  default: 1024
+                  default: 4096
                   required: true
