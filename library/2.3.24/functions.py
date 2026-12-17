@@ -176,7 +176,8 @@ class Functions:
                 raise RenderError(f"Value [{reserved_value}] is reserved and cannot be set in [{key}]")
 
     def _url_encode(self, string):
-        return urllib.parse.quote_plus(string)
+        # Not quote_plus: most URL parsers read [+] as a literal [+], while [%20] decodes to a space everywhere
+        return urllib.parse.quote(string, safe="")
 
     def _temp_config(self, name):
         if not name:

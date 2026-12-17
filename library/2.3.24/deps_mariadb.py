@@ -75,8 +75,8 @@ class MariadbContainer:
         return repo
 
     def get_url(self, variant: MariadbUrlVariant):
-        user = urllib.parse.quote_plus(self._config["user"])
-        password = urllib.parse.quote_plus(self._config["password"])
+        user = urllib.parse.quote(self._config["user"], safe="")
+        password = urllib.parse.quote(self._config["password"], safe="")
         addr = f"{self._name}:{self.get_port()}"
         db = self._config["database"]
         urls: dict[MariadbUrlVariant, str] = {

@@ -263,8 +263,9 @@ class PostgresContainer:
         raw_user = self._config["user"]
         raw_password = self._config["password"]
 
-        user = urllib.parse.quote_plus(raw_user)
-        password = urllib.parse.quote_plus(raw_password)
+        # quote_plus encodes a space as [+], which URL parsers (libpq, SQLAlchemy, asyncpg) read as a literal [+]
+        user = urllib.parse.quote(raw_user, safe="")
+        password = urllib.parse.quote(raw_password, safe="")
         creds = f"{user}:{password}"
         addr = f"{self._name}:{self.get_port()}"
         db = self._config["database"]

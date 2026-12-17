@@ -223,6 +223,27 @@ def test_add_postgres(mock_values):
     assert output["services"]["perms_container"]["restart"] == "on-failure:1"
 
 
+def test_postgres_url_encodes_special_chars(mock_values):
+    mock_values["images"]["pg_image"] = {"repository": "postgres", "tag": "16.6-bookworm"}
+    render = Render(mock_values)
+    perms_container = render.deps.perms("perms_container")
+    p = render.deps.postgres(
+        "pg_container",
+        "pg_image",
+        {
+            "user": "test user",
+            "password": "p@ss w+rd/?#:%",
+            "database": "test_database",
+            "volume": {"type": "volume", "volume_config": {"volume_name": "test_volume"}},
+        },
+        perms_container,
+    )
+    creds_addr_db = "test%20user:p%40ss%20w%2Brd%2F%3F%23%3A%25@pg_container:5432/test_database"
+    assert p.get_url("postgresql") == f"postgresql://{creds_addr_db}?sslmode=disable"
+    assert p.get_url("postgresql_psycopg") == f"postgresql+psycopg://{creds_addr_db}?sslmode=disable"
+    assert p.get_url("postgresql_asyncpg") == f"postgresql+asyncpg://{creds_addr_db}"
+
+
 def test_add_postgres_options(mock_values):
     mock_values["images"]["pg_image"] = {
         "repository": "postgres",

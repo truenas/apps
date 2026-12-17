@@ -82,8 +82,8 @@ class MongoDBContainer:
         return 27017
 
     def get_url(self, variant: MongodbUrlVariant):
-        user = urllib.parse.quote_plus(self._config["user"])
-        password = urllib.parse.quote_plus(self._config["password"])
+        user = urllib.parse.quote(self._config["user"], safe="")
+        password = urllib.parse.quote(self._config["password"], safe="")
         creds = f"{user}:{password}"
         addr = f"{self._name}:{self.get_port()}"
         db = self._config["database"]

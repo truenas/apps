@@ -64,6 +64,7 @@ def _with_ids(cases):
             ("require_unique", [["a=1", "b=2", "c"], "values.key", "="], None),
             ("require_no_reserved", [["a=1", "b=2", "c"], "values.key", ["d"], "="], None),
             ("url_encode", ["7V!@@%%63r@a5#e!2X9!68g4b"], "7V%21%40%40%25%2563r%40a5%23e%212X9%2168g4b"),
+            ("url_encode", ["a b+c/d"], "a%20b%2Bc%2Fd"),
             (
                 "url_to_dict",
                 ["192.168.1.1:8080"],

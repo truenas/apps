@@ -94,7 +94,7 @@ class RedisContainer:
         """[db] selects the logical database, the server's default of 16 allows 0-15."""
         addr = f"{self._name}:{self.get_port()}"
         raw_password = self._config["password"]
-        password = urllib.parse.quote_plus(raw_password)
+        password = urllib.parse.quote(raw_password, safe="")
 
         if variant == "dotnet_redis" and "," in raw_password:
             # StackExchange.Redis splits its configuration string on commas
