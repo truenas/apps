@@ -23,20 +23,16 @@
 {% do backend.environment.add_env("NODE_ENV", "production") %}
 {% do backend.environment.add_env("PORT", values.consts.internal_backend_port) %}
 {% do backend.environment.add_env("DATA_DIR", values.consts.data_path) %}
-{# Used for links in notifications and password reset emails #}
 {% do backend.environment.add_env("PUBLIC_APP_URL", app_url) %}
-{# The first origin is used as the app URL for OIDC redirects and email footers #}
 {% do backend.environment.add_env("CORS_ORIGINS", app_url) %}
 
 {% do backend.environment.add_env("AUTH_ENABLED", values.medassist.auth.enabled) %}
+{% do backend.environment.add_env("ALLOW_UNAUTHENTICATED", not values.medassist.auth.enabled) %}
 {% if values.medassist.auth.enabled %}
   {% do backend.environment.add_env("JWT_SECRET", values.medassist.auth.jwt_secret) %}
   {% do backend.environment.add_env("REFRESH_SECRET", values.medassist.auth.refresh_secret) %}
   {% do backend.environment.add_env("COOKIE_SECRET", values.medassist.auth.cookie_secret) %}
   {% do backend.environment.add_env("REGISTRATION_ENABLED", values.medassist.auth.registration_enabled) %}
-{% else %}
-  {# Production startup is refused with authentication disabled, unless this is set explicitly #}
-  {% do backend.environment.add_env("ALLOW_UNAUTHENTICATED", true) %}
 {% endif %}
 {% do backend.environment.add_user_envs(values.medassist.additional_envs) %}
 
@@ -48,7 +44,6 @@
   {% do perm_container.add_or_skip_action(store.mount_path, store, perms_config) %}
 {% endfor %}
 
-{# nginx-unprivileged renders its config into /tmp, so it can run as any user #}
 {% do frontend.set_user(values.run_as.user, values.run_as.group) %}
 {% do frontend.environment.add_env("BACKEND_URL", "%s:%d"|format(values.consts.backend_container_name, values.consts.internal_backend_port)) %}
 {% do frontend.healthcheck.set_test("wget", {"port": values.consts.internal_frontend_port, "path": "/api/health"}) %}
@@ -61,7 +56,11 @@
 {% endif %}
 
 {% if values.medassist.auth.enabled and not app_url.startswith("https://") %}
-  {% do tpl.notes.add_warning("Authentication cookies are always marked as Secure, so signing in only works when MedAssist-ng is opened over HTTPS (for example behind a reverse proxy) or on localhost. Set the App URL to the HTTPS address you use to access it.") %}
+  {% do tpl.notes.add_warning(
+    "Authentication cookies are always marked as Secure, so signing in only works when MedAssist-ng "
+    "is opened over HTTPS (for example behind a reverse proxy) or on localhost. "
+    " Set the App URL to the HTTPS address you use to access it."
+  ) %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
