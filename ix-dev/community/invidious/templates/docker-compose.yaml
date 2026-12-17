@@ -36,6 +36,19 @@
 
 {% do c1.add_port(values.network.web_port) %}
 
+{% if values.network.certificate_id %}
+  {% set cert = values.ix_certificates[values.network.certificate_id] %}
+  {% do c1.configs.add("private", cert.privatekey, values.consts.ssl_key_path) %}
+  {% do c1.configs.add("public", cert.certificate, values.consts.ssl_cert_path) %}
+  {# Invidious passes its CLI args to Kemal, which serves TLS when --ssl is given #}
+  {% do c1.set_command([
+    "/invidious/invidious",
+    "--ssl",
+    "--ssl-key-file", values.consts.ssl_key_path,
+    "--ssl-cert-file", values.consts.ssl_cert_path,
+  ]) %}
+{% endif %}
+
 {% do companion.set_user(values.consts.inv_companion_run_as_user, values.consts.inv_companion_run_as_group) %}
 {% do companion.environment.add_env("PORT", values.consts.inv_companion_port) %}
 {% do companion.environment.add_env("SERVER_SECRET_KEY", values.invidious.companion_key) %}
@@ -91,6 +104,6 @@
   {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
-{% do tpl.portals.add(values.network.web_port) %}
+{% do tpl.portals.add(values.network.web_port, {"scheme": "https" if values.network.certificate_id else "http"}) %}
 
 {{ tpl.render() | tojson }}
