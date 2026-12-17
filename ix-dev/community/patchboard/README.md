@@ -14,4 +14,6 @@ The following additional privileges may be enabled from installing this applicat
 
 • Host Networking
 
+• TrueNAS API Key
+
 <!-- x-readme:warnings:end -->

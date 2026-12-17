@@ -12,6 +12,11 @@
 
 {% do c1.environment.add_env("PORT", values.network.web_port.port_number) %}
 {% do c1.environment.add_env("DATA_DIR", values.consts.data_path) %}
+{% if values.patchboard.truenas_api_key %}
+  {% do c1.add_extra_host("host.docker.internal", "host-gateway") %}
+  {% do c1.environment.add_env("TRUENAS_URL", "wss://host.docker.internal:%d/api/current"|format(values.patchboard.truenas_port)) %}
+  {% do c1.environment.add_env("TRUENAS_API_KEY", values.patchboard.truenas_api_key) %}
+{% endif %}
 {% do c1.environment.add_user_envs(values.patchboard.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}
@@ -33,5 +38,6 @@
 
 {% do tpl.notes.declare_risk("docker_access") %}
 {% do tpl.notes.declare_risk("host_network") %}
+{% do tpl.notes.declare_risk("truenas_api_access", values.patchboard.truenas_api_key != "") %}
 
 {{ tpl.render() | tojson }}
