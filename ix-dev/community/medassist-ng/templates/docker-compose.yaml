@@ -12,6 +12,11 @@
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {% set app_url = values.medassist.app_url.rstrip("/") %}
+{# The first origin is used as the app URL for OIDC redirects and email footers #}
+{% set origins = [app_url] %}
+{% for origin in values.medassist.additional_origins %}
+  {% if origin.rstrip("/") not in origins %}{% do origins.append(origin.rstrip("/")) %}{% endif %}
+{% endfor %}
 
 {# The image's entrypoint starts as root to chown the data directory and then drops privileges with gosu.
    Run node directly as the configured user instead, the permissions container takes care of the storage. #}
@@ -24,7 +29,7 @@
 {% do backend.environment.add_env("PORT", values.consts.internal_backend_port) %}
 {% do backend.environment.add_env("DATA_DIR", values.consts.data_path) %}
 {% do backend.environment.add_env("PUBLIC_APP_URL", app_url) %}
-{% do backend.environment.add_env("CORS_ORIGINS", app_url) %}
+{% do backend.environment.add_env("CORS_ORIGINS", origins|join(",")) %}
 
 {% do backend.environment.add_env("AUTH_ENABLED", values.medassist.auth.enabled) %}
 {% do backend.environment.add_env("ALLOW_UNAUTHENTICATED", not values.medassist.auth.enabled) %}
