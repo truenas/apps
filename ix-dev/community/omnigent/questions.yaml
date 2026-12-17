@@ -33,7 +33,7 @@ questions:
           label: Admin Username
           description: |
             The username of the admin account.</br>
-            Only used when Omnigent starts for the first time, and to sign in the runners.
+            Only used when Omnigent starts for the first time.
           schema:
             type: string
             default: "admin"
@@ -42,8 +42,7 @@ questions:
           label: Admin Password
           description: |
             The password of the admin account.</br>
-            Only used when Omnigent starts for the first time, and to sign in the runners.</br>
-            If you change the password in the Omnigent web interface, change it here too.
+            Only used when Omnigent starts for the first time.
           schema:
             type: string
             default: ""
@@ -75,158 +74,6 @@ questions:
           schema:
             type: boolean
             default: false
-        - variable: enable_runner
-          label: Enable Bundled Runner
-          description: |
-            A runner is the container in which the agents work. They run commands in it as root.</br>
-            The bundled runner connects to this Omnigent server by itself.</br>
-            Disable it if all your runners are on other machines.
-          schema:
-            type: boolean
-            default: true
-        - variable: runner_sign_in
-          label: Bundled Runner Sign In
-          description: |
-            Automatic: The runner is signed in with the admin account above.</br>
-            Manual: You sign the runner in once from its shell with
-            <code>omnigent login http://omnigent:8000</code>, with any account.
-          schema:
-            type: string
-            show_if: [["enable_runner", "=", true]]
-            default: "automatic"
-            required: true
-            enum:
-              - value: "automatic"
-                description: Automatic (as the admin account)
-              - value: "manual"
-                description: Manual (from the shell of the runner)
-        - variable: additional_runners
-          label: Additional Runners
-          description: |
-            Up to two more runners, each with its own storage. For example one for each person.</br>
-            The first one is the container runner-2 and the second one is runner-3.
-          schema:
-            type: list
-            default: []
-            max: 2
-            items:
-              - variable: runner
-                label: Runner
-                schema:
-                  type: dict
-                  attrs:
-                    - variable: sign_in
-                      label: Sign In
-                      description: |
-                        Automatic: The runner is signed in with the admin account above.</br>
-                        Manual: You sign the runner in once from its shell with
-                        <code>omnigent login http://omnigent:8000</code>, with any account.
-                      schema:
-                        type: string
-                        default: "automatic"
-                        required: true
-                        enum:
-                          - value: "automatic"
-                            description: Automatic (as the admin account)
-                          - value: "manual"
-                            description: Manual (from the shell of the runner)
-                    - variable: data
-                      label: Runner Data Storage
-                      description: The path to store the data of this runner (its home directory).
-                      schema:
-                        type: dict
-                        attrs:
-                          - variable: type
-                            label: Type
-                            description: |
-                              ixVolume: Is dataset created automatically by the system.</br>
-                              Host Path: Is a path that already exists on the system.
-                            schema:
-                              type: string
-                              required: true
-                              default: "ix_volume"
-                              enum:
-                                - value: "host_path"
-                                  description: Host Path (Path that already exists on the system)
-                                - value: "ix_volume"
-                                  description: ixVolume (Dataset created automatically by the system)
-                          - variable: host_path_config
-                            label: Host Path Configuration
-                            schema:
-                              type: dict
-                              show_if: [["type", "=", "host_path"]]
-                              attrs:
-                                - variable: acl_enable
-                                  label: Enable ACL
-                                  description: Enable ACL for the storage.
-                                  schema:
-                                    type: boolean
-                                    default: false
-                                - variable: acl
-                                  label: ACL Configuration
-                                  schema:
-                                    type: dict
-                                    show_if: [["acl_enable", "=", true]]
-                                    attrs: []
-                                    $ref:
-                                      - "normalize/acl"
-                                - variable: path
-                                  label: Host Path
-                                  description: The host path to use for storage.
-                                  schema:
-                                    type: hostpath
-                                    show_if: [["acl_enable", "=", false]]
-                                    required: true
-                          - variable: ix_volume_config
-                            label: ixVolume Configuration
-                            description: The configuration for the ixVolume dataset.
-                            schema:
-                              type: dict
-                              show_if: [["type", "=", "ix_volume"]]
-                              $ref:
-                                - "normalize/ix_volume"
-                              attrs:
-                                - variable: acl_enable
-                                  label: Enable ACL
-                                  description: Enable ACL for the storage.
-                                  schema:
-                                    type: boolean
-                                    default: false
-                                - variable: dataset_name
-                                  label: Dataset Name
-                                  description: The name of the dataset to use for storage. It must be different for every runner.
-                                  schema:
-                                    type: string
-                                    required: true
-                                - variable: acl_entries
-                                  label: ACL Configuration
-                                  schema:
-                                    type: dict
-                                    show_if: [["acl_enable", "=", true]]
-                                    attrs: []
-                                    $ref:
-                                      - "normalize/acl"
-        - variable: additional_runner_envs
-          label: Additional Runner Environment Variables
-          description: Additional environment variables for all runners, for example credentials for the agents.
-          schema:
-            type: list
-            default: []
-            items:
-              - variable: env
-                label: Environment Variable
-                schema:
-                  type: dict
-                  attrs:
-                    - variable: name
-                      label: Name
-                      schema:
-                        type: string
-                        required: true
-                    - variable: value
-                      label: Value
-                      schema:
-                        type: string
         - variable: additional_envs
           label: Additional Environment Variables
           description: Additional environment variables for the Omnigent server.
@@ -305,7 +152,7 @@ questions:
                 label: Port Number
                 schema:
                   type: int
-                  default: 30670
+                  default: 30673
                   min: 1
                   max: 65535
                   required: true
@@ -366,12 +213,6 @@ questions:
                                         description: omnigent
                                       - value: postgres
                                         description: postgres
-                                      - value: runner
-                                        description: runner
-                                      - value: runner-2
-                                        description: runner-2
-                                      - value: runner-3
-                                        description: runner-3
                                 - variable: config
                                   label: Container Network Configuration
                                   schema:
@@ -590,85 +431,8 @@ questions:
                         type: boolean
                         default: false
                         show_if: [["acl_enable", "=", false]]
-        - variable: runner_data
-          label: Bundled Runner Data Storage
-          description: The path to store the data of the bundled runner (its home directory).
-          schema:
-            type: dict
-            attrs:
-              - variable: type
-                label: Type
-                description: |
-                  ixVolume: Is dataset created automatically by the system.</br>
-                  Host Path: Is a path that already exists on the system.
-                schema:
-                  type: string
-                  required: true
-                  default: "ix_volume"
-                  enum:
-                    - value: "host_path"
-                      description: Host Path (Path that already exists on the system)
-                    - value: "ix_volume"
-                      description: ixVolume (Dataset created automatically by the system)
-              - variable: ix_volume_config
-                label: ixVolume Configuration
-                description: The configuration for the ixVolume dataset.
-                schema:
-                  type: dict
-                  show_if: [["type", "=", "ix_volume"]]
-                  $ref:
-                    - "normalize/ix_volume"
-                  attrs:
-                    - variable: acl_enable
-                      label: Enable ACL
-                      description: Enable ACL for the storage.
-                      schema:
-                        type: boolean
-                        default: false
-                    - variable: dataset_name
-                      label: Dataset Name
-                      description: The name of the dataset to use for storage.
-                      schema:
-                        type: string
-                        required: true
-                        hidden: true
-                        default: "runner_data"
-                    - variable: acl_entries
-                      label: ACL Configuration
-                      schema:
-                        type: dict
-                        show_if: [["acl_enable", "=", true]]
-                        attrs: []
-              - variable: host_path_config
-                label: Host Path Configuration
-                schema:
-                  type: dict
-                  show_if: [["type", "=", "host_path"]]
-                  attrs:
-                    - variable: acl_enable
-                      label: Enable ACL
-                      description: Enable ACL for the storage.
-                      schema:
-                        type: boolean
-                        default: false
-                    - variable: acl
-                      label: ACL Configuration
-                      schema:
-                        type: dict
-                        show_if: [["acl_enable", "=", true]]
-                        attrs: []
-                        $ref:
-                          - "normalize/acl"
-                    - variable: path
-                      label: Host Path
-                      description: The host path to use for storage.
-                      schema:
-                        type: hostpath
-                        show_if: [["acl_enable", "=", false]]
-                        required: true
         - variable: additional_storage
           label: Additional Storage
-          description: Additional storage, mounted in every runner. For example the datasets the agents work on. Agents have full root access to it.
           schema:
             type: list
             default: []
@@ -861,12 +625,6 @@ questions:
                             description: omnigent
                           - value: postgres
                             description: postgres
-                          - value: runner
-                            description: runner
-                          - value: runner-2
-                            description: runner-2
-                          - value: runner-3
-                            description: runner-3
   - variable: resources
     label: ""
     group: Resources Configuration
