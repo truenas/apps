@@ -68,7 +68,7 @@ def test_list_network_names(fake_docker):
 
 
 def test_docker_request_returns_json(fake_docker):
-    path, server = fake_docker(200, {"Version": "28.0.0"})
+    path, server = fake_docker(routes={"/version": {"Version": "28.0.0"}})
     assert docker_request(path, "GET", "/version") == {"Version": "28.0.0"}
     assert server.paths == ["/version"]
 
