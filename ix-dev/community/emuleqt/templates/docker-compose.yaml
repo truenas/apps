@@ -4,44 +4,41 @@
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
+{% set gui = values.network.gui_port.bind_mode %}
+
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
 {# IPC port in LISTEN (hex in /proc/net/tcp); a connect probe would log as an IPC client #}
 {% set ipc_hex = "%04X" | format(values.network.ipc_port.port_number) %}
 {% do c1.healthcheck.set_custom_test("grep -qE ':%s [0-9A-F]+:0000 0A' /proc/net/tcp /proc/net/tcp6" | format(ipc_hex)) %}
 {% do c1.healthcheck.set_start_period(60) %}
-{# the core saves its part files on SIGTERM #}
 {% do c1.set_grace_period(60) %}
 
-{# Every port listens on its own number inside the container too (host network:
-   there is no mapping); peers dial the advertised P2P ports #}
 {% do c1.environment.add_env("EMULEQT_TCP_PORT", values.network.p2p_port.port_number) %}
 {% do c1.environment.add_env("EMULEQT_BT_PORT", values.network.bt_port.port_number) %}
 {% do c1.environment.add_env("EMULEQT_WEB_PORT", values.network.web_port.port_number) %}
 {% do c1.environment.add_env("EMULEQT_IPC_PORT", values.network.ipc_port.port_number) %}
 {% do c1.environment.add_env("EMULEQT_GUI_PORT", values.network.gui_port.port_number) %}
-{# host network and no remote GUI: keep the IPC port off the network #}
-{% if values.network.host_network and not values.network.ipc_port.bind_mode %}
+
+{% if not values.network.ipc_port.bind_mode %}
   {% do c1.environment.add_env("EMULEQT_IPC_LISTEN", "127.0.0.1") %}
 {% endif %}
+
 {% do c1.environment.add_env("EMULEQT_UPNP", "1" if values.network.host_network and values.network.upnp else "0") %}
 {% do c1.environment.add_env("EMULEQT_WEB_PASSWORD", values.emuleqt.web_password) %}
 {% do c1.environment.add_env("EMULEQT_NICK", values.emuleqt.nick) %}
-{% do c1.environment.add_env("EMULEQT_GUI", "1" if values.emuleqt.gui else "0") %}
-{% if values.emuleqt.gui and values.emuleqt.vnc_password %}
+{% do c1.environment.add_env("EMULEQT_GUI", "1" if gui else "0") %}
+{% if gui and values.emuleqt.vnc_password %}
   {% do c1.environment.add_env("EMULEQT_VNC_PASSWORD", values.emuleqt.vnc_password) %}
 {% endif %}
 {% do c1.environment.add_user_envs(values.emuleqt.additional_envs) %}
 
-{# ignored with host network #}
+{% do c1.add_port(values.network.gui_port) %}
+{% do c1.add_port(values.network.web_port) %}
+{% do c1.add_port(values.network.ipc_port) %}
 {% do c1.add_port(values.network.p2p_port) %}
 {% do c1.add_port(values.network.p2p_port, {"protocol": "udp"}) %}
 {% do c1.add_port(values.network.bt_port) %}
 {% do c1.add_port(values.network.bt_port, {"protocol": "udp"}) %}
-{% do c1.add_port(values.network.web_port) %}
-{% if values.emuleqt.gui %}
-  {% do c1.add_port(values.network.gui_port) %}
-{% endif %}
-{% do c1.add_port(values.network.ipc_port) %}
 
 {% do c1.add_storage("/config", values.storage.config) %}
 {% do perm_container.add_or_skip_action("config", values.storage.config, perms_config) %}
@@ -59,10 +56,8 @@
   {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
-{% do tpl.portals.add(values.network.web_port, {"name": "Web UI"}) %}
-{% if values.emuleqt.gui %}
-  {% do tpl.portals.add(values.network.gui_port, {"name": "Desktop GUI"}) %}
-{% endif %}
+{% do tpl.portals.add(values.network.web_port) %}
+{% do tpl.portals.add(values.network.gui_port, {"name": "Desktop GUI"}) %}
 {% do tpl.notes.set_body(values.consts.notes_body) %}
 
 {% do tpl.notes.declare_risk("host_network") %}
