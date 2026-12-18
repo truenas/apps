@@ -424,11 +424,13 @@ module.exports = {
       ["ghcr.io/jellyfin/jellyfin"],
     ),
     customVersioning(
-      // v0.22.0
+      // v0.22.0(-desktop)?
       // Upstream used CalVer tags (v2026.9.24) before going back to SemVer.
       // The major is capped at 3 digits so those old tags never match and
       // are not offered as "newer" than the SemVer releases.
-      "^v(?<major>\\d{1,3})\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+      // The desktop variant is captured as "compatibility" so each image
+      // stays on its own flavor.
+      "^v(?<major>\\d{1,3})\\.(?<minor>\\d+)\\.(?<patch>\\d+)(-(?<compatibility>desktop))?$",
       ["nousresearch/hermes-agent"],
     ),
     customVersioning(
