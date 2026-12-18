@@ -72,6 +72,8 @@
 {% do config.configs.add("seed", seed(values, managed.x), "/seed.sh", "0755") %}
 {% do config.set_entrypoint(["/seed.sh"]) %}
 {% do config.set_user(values.run_as.user, values.run_as.group) %}
+{# RocksDB keeps all of its files open, the default nofile limit (1024) is too low for larger mailboxes #}
+{% do config.ulimits.add("nofile", 65536) %}
 {% do config.add_storage(values.consts.data_path, values.storage.data) %}
 {% do config.add_storage(values.consts.cli_dir, cli_vol) %}
 {% do config.depends.add_dependency(values.consts.init_container_name, "service_completed_successfully") %}
@@ -79,6 +81,7 @@
 {# ---- main stalwart server (image default: stalwart --config /etc/stalwart/config.json) ---- #}
 {% do c1.add_caps(["NET_BIND_SERVICE"]) %}
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
+{% do c1.ulimits.add("nofile", 65536) %}
 {% do c1.add_storage(values.consts.data_path, values.storage.data) %}
 {% do c1.configs.add("config_json", config_json | tojson, values.consts.config_file, "0644") %}
 {% do c1.depends.add_dependency(values.consts.config_container_name, "service_completed_successfully") %}
