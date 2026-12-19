@@ -4,33 +4,23 @@
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
+{% do c1.set_user(values.run_as.user, values.run_as.group) %}
 {% if values.hydra.vpn_enabled %}
-  {# Only root can create the tunnel. The entrypoint then drops to PUID/PGID, which the library sets from run_as #}
-  {% do c1.set_user(0, 0) %}
+  {# Creating the tunnel needs root (User and Group ID 0) and NET_ADMIN. The WireGuard file comes from Additional Storage at /data/wireguard #}
   {% do c1.add_caps(["CHOWN", "DAC_OVERRIDE", "FOWNER", "NET_ADMIN", "SETGID", "SETUID"]) %}
-  {% set wg = namespace(lines=["[Interface]", "PrivateKey = %s"|format(values.hydra.wg_private_key), "Address = %s"|format(values.hydra.wg_address)]) %}
-  {% if values.hydra.wg_dns %}
-    {% set wg.lines = wg.lines + ["DNS = %s"|format(values.hydra.wg_dns)] %}
-  {% endif %}
-  {% set wg.lines = wg.lines + ["[Peer]", "PublicKey = %s"|format(values.hydra.wg_public_key)] %}
-  {% if values.hydra.wg_preshared_key %}
-    {% set wg.lines = wg.lines + ["PresharedKey = %s"|format(values.hydra.wg_preshared_key)] %}
-  {% endif %}
-  {% set wg.lines = wg.lines + ["Endpoint = %s"|format(values.hydra.wg_endpoint), "AllowedIPs = 0.0.0.0/0, ::/0", ""] %}
-  {% do c1.configs.add("wireguard", wg.lines | join("\n"), values.consts.wireguard_config_path, "0400") %}
-  {% do c1.environment.add_env("HYDRA_WG_CONFIG", values.consts.wireguard_config_path) %}
-{% else %}
-  {% do c1.set_user(values.run_as.user, values.run_as.group) %}
 {% endif %}
 
 {# The web UI always uses https, with a certificate it creates on first start #}
-{% do c1.healthcheck.set_test("tcp", {"port": values.consts.internal_web_port}) %}
+{% do c1.healthcheck.set_test("tcp", {"port": values.network.web_port.port_number}) %}
 
 {% do c1.environment.add_env("HYDRA_BASE", values.consts.data_path) %}
+{# Hydra listens on the ports set here, so they are set in one place only #}
+{% do c1.environment.add_env("HYDRA_WEB_PORT", values.network.web_port.port_number) %}
+{% do c1.environment.add_env("HYDRA_PEER_PORT", values.network.bt_port.port_number) %}
 {% do c1.environment.add_env("HYDRA_PASSWORD", values.hydra.password) %}
 {% do c1.environment.add_user_envs(values.hydra.additional_envs) %}
 
-{% do c1.add_port(values.network.web_port, {"container_port": values.consts.internal_web_port}) %}
+{% do c1.add_port(values.network.web_port) %}
 {% do c1.add_port(values.network.bt_port) %}
 {% do c1.add_port(values.network.bt_port, {"protocol": "udp"}) %}
 
