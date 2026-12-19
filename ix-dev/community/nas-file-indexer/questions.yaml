@@ -1,0 +1,335 @@
+groups:
+  - name: NAS File Indexer Configuration
+    description: Configure indexing behavior and output formats.
+  - name: Sources Configuration
+    description: Configure the directory trees to index.
+  - name: User and Group Configuration
+    description: Configure the user and group that own generated files.
+  - name: Storage Configuration
+    description: Configure storage for generated indexes and catalog.
+  - name: Labels Configuration
+    description: Configure labels for the application container.
+  - name: Resources Configuration
+    description: Configure CPU and memory limits.
+
+questions:
+  - variable: indexer
+    label: ""
+    group: NAS File Indexer Configuration
+    schema:
+      type: dict
+      attrs:
+        - variable: efu_enabled
+          label: Generate EFU output
+          description: Generate an Everything File List (files.efu) alongside plocate.db.
+          schema:
+            type: boolean
+            default: true
+            required: true
+        - variable: incremental
+          label: Incremental mode
+          description: |
+            Use a SQLite catalog with inotify and directory reconciliation instead of
+            walking all sources on every run.
+          schema:
+            type: boolean
+            default: true
+            required: true
+        - variable: interval
+          label: Reconciliation interval
+          description: Delay between periodic reconciliation passes (e.g. 30m, 6h, 24h).
+          schema:
+            type: string
+            default: "24h"
+            required: true
+        - variable: publish_delay
+          label: Publish delay
+          description: Debounce delay before publishing after inotify changes (e.g. 5s).
+          schema:
+            type: string
+            default: "5s"
+            required: true
+        - variable: additional_envs
+          label: Additional Environment Variables
+          description: Optional extra environment variables for the container (for example LOG_LEVEL).
+          schema:
+            type: list
+            default: []
+            items:
+              - variable: env
+                label: Environment Variable
+                schema:
+                  type: dict
+                  attrs:
+                    - variable: name
+                      label: Name
+                      schema:
+                        type: string
+                        required: true
+                    - variable: value
+                      label: Value
+                      schema:
+                        type: string
+                        required: true
+
+  - variable: sources
+    label: Sources
+    description: Directory trees to index. Each source is mounted read-only and published into shared plocate.db and files.efu outputs.
+    group: Sources Configuration
+    schema:
+      type: list
+      default: []
+      items:
+        - variable: source
+          label: Source
+          schema:
+            type: dict
+            attrs:
+              - variable: name
+                label: Name
+                description: Unique source name used in logs and as the catalog namespace.
+                schema:
+                  type: string
+                  required: true
+                  valid_chars: '^[A-Za-z0-9_-]+\Z'
+                  valid_chars_error: "Source name can only contain letters, numbers, underscores and dashes."
+              - variable: host_path
+                label: Host Path
+                description: Existing host directory to index. It is mounted read-only into the container.
+                schema:
+                  type: hostpath
+                  required: true
+              - variable: plocate_prefix
+                label: Plocate Prefix
+                description: |
+                  Path prefix written into plocate.db for this source, reflecting how the source is
+                  mounted on Linux clients (for example /mnt/nas/users).
+                schema:
+                  type: string
+                  required: true
+              - variable: efu_relative
+                label: Relative EFU Paths
+                description: Write EFU entries relative to the files.efu location instead of using an absolute EFU prefix.
+                schema:
+                  type: boolean
+                  default: false
+              - variable: efu_prefix
+                label: EFU Prefix
+                description: |
+                  Windows/UNC or drive prefix written into files.efu for this source
+                  (for example \\server\share). Ignored when Relative EFU Paths is enabled.
+                schema:
+                  type: string
+                  default: '\\server\share'
+                  show_if: [["efu_relative", "=", false]]
+              - variable: efu_relative_prefix
+                label: EFU Relative Prefix
+                description: |
+                  Optional relative prefix from the files.efu location to the shared root
+                  (for example ..). Only used when Relative EFU Paths is enabled.
+                schema:
+                  type: string
+                  default: ""
+                  show_if: [["efu_relative", "=", true]]
+              - variable: excludes
+                label: Excludes
+                description: Filename patterns to skip (for example .git, .hg, .svn). Leave empty to disable.
+                schema:
+                  type: list
+                  default: [".git", ".hg", ".svn"]
+                  items:
+                    - variable: pattern
+                      label: Exclude Pattern
+                      schema:
+                        type: string
+                        required: true
+              - variable: exclude_paths
+                label: Exclude Paths
+                description: Relative paths/subtrees under this source to skip (for example cache, tmp).
+                schema:
+                  type: list
+                  default: []
+                  items:
+                    - variable: path
+                      label: Exclude Path
+                      schema:
+                        type: string
+                        required: true
+
+  - variable: run_as
+    label: ""
+    group: User and Group Configuration
+    schema:
+      type: dict
+      attrs:
+        - variable: user
+          label: User ID
+          description: User ID that runs the indexer and owns generated files.
+          schema:
+            type: int
+            min: 568
+            default: 568
+            required: true
+        - variable: group
+          label: Group ID
+          description: Group ID that runs the indexer and owns generated files.
+          schema:
+            type: int
+            min: 568
+            default: 568
+            required: true
+
+  - variable: storage
+    label: ""
+    group: Storage Configuration
+    schema:
+      type: dict
+      attrs:
+        - variable: output
+          label: Output Storage
+          description: Stores plocate.db, files.efu and the SQLite catalog.
+          schema:
+            type: dict
+            attrs:
+              - variable: type
+                label: Type
+                description: |
+                  ixVolume: Dataset created automatically by the system.</br>
+                  Host Path: Existing path on the system.
+                schema:
+                  type: string
+                  required: true
+                  default: "ix_volume"
+                  enum:
+                    - value: "host_path"
+                      description: Host Path (Path that already exists on the system)
+                    - value: "ix_volume"
+                      description: ixVolume (Dataset created automatically by the system)
+              - variable: ix_volume_config
+                label: ixVolume Configuration
+                description: Configuration for the ixVolume dataset.
+                schema:
+                  type: dict
+                  show_if: [["type", "=", "ix_volume"]]
+                  $ref:
+                    - "normalize/ix_volume"
+                  attrs:
+                    - variable: acl_enable
+                      label: Enable ACL
+                      description: Enable ACL for the storage.
+                      schema:
+                        type: boolean
+                        default: false
+                    - variable: dataset_name
+                      label: Dataset Name
+                      description: Dataset name for the output storage.
+                      schema:
+                        type: string
+                        required: true
+                        hidden: true
+                        default: "output"
+                    - variable: acl_entries
+                      label: ACL Configuration
+                      schema:
+                        type: dict
+                        show_if: [["acl_enable", "=", true]]
+                        attrs: []
+              - variable: host_path_config
+                label: Host Path Configuration
+                schema:
+                  type: dict
+                  show_if: [["type", "=", "host_path"]]
+                  attrs:
+                    - variable: acl_enable
+                      label: Enable ACL
+                      description: Enable ACL for the storage.
+                      schema:
+                        type: boolean
+                        default: false
+                    - variable: acl
+                      label: ACL Configuration
+                      schema:
+                        type: dict
+                        show_if: [["acl_enable", "=", true]]
+                        attrs: []
+                        $ref:
+                          - "normalize/acl"
+                    - variable: path
+                      label: Host Path
+                      description: The host path to use for storage.
+                      schema:
+                        type: hostpath
+                        show_if: [["acl_enable", "=", false]]
+                        required: true
+                    - variable: auto_permissions
+                      label: Automatic Permissions
+                      description: |
+                        Automatically chown the host path to the configured user and group
+                        when permissions do not match.
+                      schema:
+                        type: boolean
+                        default: false
+                        show_if: [["acl_enable", "=", false]]
+
+  - variable: labels
+    label: ""
+    group: Labels Configuration
+    schema:
+      type: list
+      default: []
+      items:
+        - variable: label
+          label: Label
+          schema:
+            type: dict
+            attrs:
+              - variable: key
+                label: Key
+                schema:
+                  type: string
+                  required: true
+              - variable: value
+                label: Value
+                schema:
+                  type: string
+                  required: true
+              - variable: containers
+                label: Containers
+                description: Containers where the label should be applied.
+                schema:
+                  type: list
+                  items:
+                    - variable: container
+                      label: Container
+                      schema:
+                        type: string
+                        required: true
+                        enum:
+                          - value: nas-file-indexer
+                            description: nas-file-indexer
+
+  - variable: resources
+    label: ""
+    group: Resources Configuration
+    schema:
+      type: dict
+      attrs:
+        - variable: limits
+          label: Limits
+          schema:
+            type: dict
+            attrs:
+              - variable: cpus
+                label: CPUs
+                description: CPUs limit for NAS File Indexer.
+                schema:
+                  type: int
+                  default: 2
+                  required: true
+              - variable: memory
+                label: Memory (in MB)
+                description: Memory limit for NAS File Indexer.
+                schema:
+                  type: int
+                  default: 4096
+                  required: true

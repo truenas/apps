@@ -1,0 +1,50 @@
+{% macro toml_string(value) -%}
+{%- set s = value | string -%}
+{%- set ns = namespace(out='"') -%}
+{%- for ch in s -%}
+{%- if ch == '\\' -%}{%- set ns.out = ns.out ~ '\\\\' -%}
+{%- elif ch == '"' -%}{%- set ns.out = ns.out ~ '\\"' -%}
+{%- elif ch == '\n' -%}{%- set ns.out = ns.out ~ '\\n' -%}
+{%- elif ch == '\r' -%}{%- set ns.out = ns.out ~ '\\r' -%}
+{%- elif ch == '\t' -%}{%- set ns.out = ns.out ~ '\\t' -%}
+{%- elif ch == '\b' -%}{%- set ns.out = ns.out ~ '\\b' -%}
+{%- elif ch == '\f' -%}{%- set ns.out = ns.out ~ '\\f' -%}
+{%- else -%}{%- set ns.out = ns.out ~ ch -%}
+{%- endif -%}
+{%- endfor -%}
+{{ ns.out }}"
+{%- endmacro %}
+
+{% macro toml_list(items) -%}
+[{% for item in items or [] %}{{ toml_string(item) }}{% if not loop.last %}, {% endif %}{% endfor %}]
+{%- endmacro %}
+
+{% macro render_toml(values) -%}
+output_dir = {{ toml_string(values.consts.output_path) }}
+efu_enabled = {{ 'true' if values.indexer.efu_enabled else 'false' }}
+incremental = {{ 'true' if values.indexer.incremental else 'false' }}
+interval = {{ toml_string(values.indexer.interval) }}
+publish_delay = {{ toml_string(values.indexer.publish_delay) }}
+
+plocate_name = "plocate.db"
+efu_name = "files.efu"
+catalog_name = "catalog.sqlite3"
+plocate_build = "plocate-build"
+{% for source in values.sources %}
+
+[[sources]]
+name = {{ toml_string(source.name) }}
+source = {{ toml_string("%s/%s" | format(values.consts.sources_path, source.name)) }}
+plocate_prefix = {{ toml_string(source.plocate_prefix) }}
+efu_relative = {{ 'true' if source.efu_relative else 'false' }}
+{% if source.efu_relative -%}
+{% if source.efu_relative_prefix -%}
+efu_relative_prefix = {{ toml_string(source.efu_relative_prefix) }}
+{% endif -%}
+{% else -%}
+efu_prefix = {{ toml_string(source.efu_prefix) }}
+{% endif -%}
+excludes = {{ toml_list(source.excludes) }}
+exclude_paths = {{ toml_list(source.exclude_paths) }}
+{% endfor -%}
+{%- endmacro %}
