@@ -27,6 +27,14 @@
   {% do web_ports.x.append("%ds"|format(values.network.https_port.port_number)) %}
 {% endif %}
 
+{% if values.network.certificate_id %}
+  {% set cert = values.ix_certificates[values.network.certificate_id] %}
+  {# FTL expects a single PEM file that contains both the certificate and the private key #}
+  {% do c1.configs.add("tls", "%s\n%s"|format(cert.certificate, cert.privatekey), values.consts.ssl_cert_path) %}
+  {% do c1.environment.add_env("FTLCONF_webserver_tls_cert", values.consts.ssl_cert_path) %}
+  {% do tpl.portals.add(values.network.https_port, {"name": "Web UI HTTPS", "scheme": "https", "path": "/admin/"}) %}
+{% endif %}
+
 {% do c1.environment.add_env("FTLCONF_webserver_port", web_ports.x|join(",")) %}
 {% do c1.environment.add_env("FTLCONF_webserver_api_password", values.pihole.web_password) %}
 {% if values.network.get('dhcp_config', {}).get('dhcp_enabled', false) %}
