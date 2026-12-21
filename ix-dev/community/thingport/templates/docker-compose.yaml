@@ -4,34 +4,35 @@
 
 {% set c1 = tpl.add_container(values.consts.thingport_container_name, "image") %}
 {% do c1.add_network(thingport_net) %}
+
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perm_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
-{% set db_pass = values.thingport.db_password %}
 {% set pg_config = {
-  "user": values.thingport.db_user,
-  "password": db_pass,
-  "database": values.thingport.db_name,
+  "user": values.consts.db_user,
+  "password": values.thingport.db_password,
+  "database": values.consts.db_name,
   "volume": values.storage.postgres_data,
 } %}
 {% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, values.thingport.postgres_image_selector, pg_config, perm_container) %}
 {% do postgres.container.add_network(thingport_net) %}
 
-{# The entrypoint starts as root and drops to PUID/PGID itself (su-exec) #}
 {% do c1.set_user(0, 0) %}
+{% do c1.set_grace_period(30) %}
 {% do c1.add_caps(["CHOWN", "SETGID", "SETUID"]) %}
 {% do c1.depends.add_dependency(values.consts.postgres_container_name, "service_healthy") %}
-{% do c1.healthcheck.set_test("http", {"port": values.network.web_port.port_number, "path": "/"}) %}
+{% do c1.healthcheck.set_test("http", {"port": values.network.web_port.port_number, "path": "/api/health"}) %}
 
-{# PUID and PGID are added by the library from run_as #}
-{% do c1.environment.add_env("FILE_STORAGE", values.consts.storage_path) %}
-{% do c1.environment.add_env("DATABASE_URL", postgres.get_url("postgresql") ~ "&schema=public") %}
+{% do c1.environment.add_env("FILE_STORAGE", values.consts.library_path) %}
+{% do c1.environment.add_env("NGINX_PORT", values.network.web_port.port_number) %}
+{% do c1.environment.add_env("DATABASE_URL", postgres.get_url("postgresql")) %}
 {% do c1.environment.add_user_envs(values.thingport.additional_envs) %}
 
-{% do c1.add_storage(values.consts.data_path, values.storage.data) %}
+{% do c1.add_storage("/app/data", values.storage.data) %}
 {% do perm_container.add_or_skip_action("data", values.storage.data, perm_config) %}
-{% do c1.add_storage(values.consts.storage_path, values.storage.storage) %}
-{% do perm_container.add_or_skip_action("storage", values.storage.storage, perm_config) %}
+
+{% do c1.add_storage(values.consts.library_path, values.storage.library) %}
+{% do perm_container.add_or_skip_action("library", values.storage.library, perm_config) %}
 
 {% for store in values.storage.additional_storage %}
   {% do c1.add_storage(store.mount_path, store) %}
