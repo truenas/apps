@@ -474,6 +474,11 @@ module.exports = {
       "^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-beta\\.(?<build>\\d+)$",
       ["ghcr.io/prusa3d/prusa-connect"],
     ),
+    customVersioning(
+      // v0.5.26-beta, v0.5.21-beta.2 (the images also carry selfhost-<sha> and bare-SHA tags)
+      "^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?<compatibility>-beta)(?:\\.(?<build>\\d+))?$",
+      ["ghcr.io/silentsuite-io/silentsuite-server", "ghcr.io/silentsuite-io/silentsuite-web-selfhost"],
+    ),
   ],
 };
 
