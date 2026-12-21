@@ -35,10 +35,10 @@ class Networks:
             "name": name,
             "external": False,
             "enable_ipv4": True,
-            # We disable IPv6 for internal networks, because there is an upstream bug,
-            # which any ipv6 network takes priority over ipv4 networks even with gw_priority set.
+            # Older engines let any IPv6 network take the default gateway over IPv4 networks,
+            # even with gw_priority set, so IPv6 stays off for internal networks there.
             # https://github.com/moby/moby/issues/51999
-            "enable_ipv6": False,
+            "enable_ipv6": self._render_instance.docker.ipv6_respects_gw_priority(),
             "labels": {"tn.network.internal": "true"},
         }
 
