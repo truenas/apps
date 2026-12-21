@@ -5,13 +5,30 @@
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
-{% do c1.healthcheck.set_test("http", {"port": values.network.http_port.port_number, "path": "/healthz"}) %}
+{% if values.network.certificate_id %}
+  {# The image ships neither curl nor wget, so query /healthz over TLS with openssl #}
+  {% set hc_request = "printf 'GET /healthz HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n'" %}
+  {% set hc_client = "openssl s_client -quiet -connect 127.0.0.1:%d 2>/dev/null"|format(values.network.http_port.port_number) %}
+  {% do c1.healthcheck.set_custom_test(["CMD-SHELL", "%s | %s | grep -q 'HTTP/1.1 200'"|format(hc_request, hc_client)]) %}
+{% else %}
+  {% do c1.healthcheck.set_test("http", {"port": values.network.http_port.port_number, "path": "/healthz"}) %}
+{% endif %}
 
 {% do c1.environment.add_env("QDRANT__STORAGE__STORAGE_PATH", values.consts.storage_path) %}
 {% do c1.environment.add_env("QDRANT__STORAGE__SNAPSHOT_PATH", values.consts.snapshots_path) %}
 {% do c1.environment.add_env("QDRANT__SERVICE__HTTP_PORT", values.network.http_port.port_number) %}
 {% do c1.environment.add_env("QDRANT__SERVICE__GRPC_PORT", values.network.grpc_port.port_number) %}
 {% do c1.environment.add_env("QDRANT__SERVICE__ENABLE_CORS", values.qdrant.enable_cors) %}
+
+{% if values.network.certificate_id %}
+  {% set cert = values.ix_certificates[values.network.certificate_id] %}
+  {% do c1.configs.add("private", cert.privatekey, values.consts.ssl_key_path) %}
+  {% do c1.configs.add("public", cert.certificate, values.consts.ssl_cert_path) %}
+  {# Enables TLS for both the REST (and Web UI) and the gRPC API #}
+  {% do c1.environment.add_env("QDRANT__SERVICE__ENABLE_TLS", true) %}
+  {% do c1.environment.add_env("QDRANT__TLS__CERT", values.consts.ssl_cert_path) %}
+  {% do c1.environment.add_env("QDRANT__TLS__KEY", values.consts.ssl_key_path) %}
+{% endif %}
 
 {# GPU configuration #}
 {% if values.qdrant.image_selector != "image" %}
@@ -53,7 +70,7 @@
   {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
-{% do tpl.portals.add(values.network.http_port, {"path": "/dashboard"}) %}
+{% do tpl.portals.add(values.network.http_port, {"path": "/dashboard", "scheme": "https" if values.network.certificate_id else "http"}) %}
 
 {% do tpl.notes.declare_risk("host_network") %}
 
