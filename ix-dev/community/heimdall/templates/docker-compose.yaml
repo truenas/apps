@@ -3,7 +3,15 @@
 {% set c1 = tpl.add_container(values.consts.heimdall_container_name, "image") %}
 
 {% do c1.add_caps(["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]) %}
-{% do c1.healthcheck.set_test("wget", {"port": values.consts.internal_http_port}) %}
+{% if values.network.certificate_id %}
+  {# The image serves HTTPS with the key pair in /config/keys and only generates a self-signed one when it is missing #}
+  {% set cert = values.ix_certificates[values.network.certificate_id] %}
+  {% do c1.configs.add("private", cert.privatekey, values.consts.ssl_key_path) %}
+  {% do c1.configs.add("public", cert.certificate, values.consts.ssl_cert_path) %}
+  {% do c1.healthcheck.set_test("wget", {"port": values.consts.internal_https_port, "scheme": "https"}) %}
+{% else %}
+  {% do c1.healthcheck.set_test("wget", {"port": values.consts.internal_http_port}) %}
+{% endif %}
 
 {% do c1.environment.add_user_envs(values.heimdall.additional_envs) %}
 
@@ -17,7 +25,7 @@
 {% endfor %}
 
 {% do tpl.portals.add(values.network.http_port, {"name": "HTTP", "port": values.consts.internal_http_port if values.network.host_network else None}) %}
-{% do tpl.portals.add(values.network.https_port, {"name": "HTTPS", "port": values.consts.internal_https_port if values.network.host_network else None}) %}
+{% do tpl.portals.add(values.network.https_port, {"name": "HTTPS", "scheme": "https", "port": values.consts.internal_https_port if values.network.host_network else None}) %}
 
 {% do tpl.notes.declare_risk("host_network") %}
 
