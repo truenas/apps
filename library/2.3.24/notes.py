@@ -150,9 +150,6 @@ class Notes:
     def add_warning(self, warning: str):
         self._warnings.append(warning)
 
-    def _prepend_warning(self, warning: str):
-        self._warnings.insert(0, warning)
-
     def declare_risk(self, name: str, applies: bool | None = None):
         if name not in RISKS:
             raise RenderError(f"Risk [{name}] is not valid. Valid options are: [{', '.join(RISKS.keys())}]")
@@ -362,12 +359,6 @@ class Notes:
                     Security(
                         header="Passing Host Files, Devices, or Sockets into the Container", items=sorted(host_mounts)
                     )
-                )
-            if c._tty:
-                self._prepend_warning(
-                    f"Container [{name}] is running with a TTY, "
-                    "Logs do not appear correctly in the UI due to an [upstream bug]"
-                    "(https://github.com/docker/docker-py/issues/1394)"
                 )
         self._security = {k: v for k, v in self._security.items() if v}
 
