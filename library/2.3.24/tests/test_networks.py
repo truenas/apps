@@ -54,6 +54,22 @@ def test_add_internal_network(render, c1):
     }
 
 
+@pytest.mark.parametrize(
+    "engine_version, expected",
+    [
+        pytest.param((29, 4, 1), True, id="fixed_engine"),
+        pytest.param((29, 4, 0), False, id="affected_engine"),
+        pytest.param(None, False, id="unknown_engine"),
+    ],
+)
+def test_internal_network_ipv6_follows_engine_version(render, c1, engine_version, expected):
+    # Mock the engine version (No Docker client in tests)
+    render.docker._engine_version = engine_version
+    c1.add_network(render.networks.create_internal("test_network1"))
+    output = render.render()
+    assert output["networks"]["ix-internal-my-other-app-test_network1"]["enable_ipv6"] is expected
+
+
 def test_add_external_network(render, c1):
     # Mock the network names (No Docker client in tests)
     render.docker._network_names = set(["test_network1", "test_network2"])

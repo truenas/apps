@@ -5,13 +5,23 @@
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
-{% do c1.healthcheck.set_test("http", {"port": values.network.http_port.port_number, "path": "/healthz"}) %}
+{# The image ships neither curl nor wget, and the REST port may serve TLS, so only check that it accepts connections #}
+{% do c1.healthcheck.set_test("tcp", {"port": values.network.http_port.port_number}) %}
 
 {% do c1.environment.add_env("QDRANT__STORAGE__STORAGE_PATH", values.consts.storage_path) %}
 {% do c1.environment.add_env("QDRANT__STORAGE__SNAPSHOT_PATH", values.consts.snapshots_path) %}
 {% do c1.environment.add_env("QDRANT__SERVICE__HTTP_PORT", values.network.http_port.port_number) %}
 {% do c1.environment.add_env("QDRANT__SERVICE__GRPC_PORT", values.network.grpc_port.port_number) %}
 {% do c1.environment.add_env("QDRANT__SERVICE__ENABLE_CORS", values.qdrant.enable_cors) %}
+
+{% do c1.environment.add_env("QDRANT__SERVICE__ENABLE_TLS", true if values.network.certificate_id else false) %}
+{% if values.network.certificate_id %}
+  {% set cert = values.ix_certificates[values.network.certificate_id] %}
+  {% do c1.configs.add("private", cert.privatekey, values.consts.ssl_key_path) %}
+  {% do c1.configs.add("public", cert.certificate, values.consts.ssl_cert_path) %}
+  {% do c1.environment.add_env("QDRANT__TLS__CERT", values.consts.ssl_cert_path) %}
+  {% do c1.environment.add_env("QDRANT__TLS__KEY", values.consts.ssl_key_path) %}
+{% endif %}
 
 {# GPU configuration #}
 {% if values.qdrant.image_selector != "image" %}
@@ -53,7 +63,7 @@
   {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
-{% do tpl.portals.add(values.network.http_port, {"path": "/dashboard"}) %}
+{% do tpl.portals.add(values.network.http_port, {"path": "/dashboard", "scheme": "https" if values.network.certificate_id else "http"}) %}
 
 {% do tpl.notes.declare_risk("host_network") %}
 
