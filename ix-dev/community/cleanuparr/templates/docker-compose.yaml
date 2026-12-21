@@ -8,6 +8,18 @@
 {% do c1.healthcheck.set_test("curl", {"port": values.network.web_port.port_number, "path": "/health"}) %}
 {% do c1.environment.add_env("PORT", values.network.web_port.port_number) %}
 
+{% if values.network.certificate_id %}
+  {% set cert = values.ix_certificates[values.network.certificate_id] %}
+  {% do c1.configs.add("private", cert.privatekey, values.consts.ssl_key_path) %}
+  {% do c1.configs.add("public", cert.certificate, values.consts.ssl_cert_path) %}
+  {# Cleanuparr always serves HTTP on PORT, Kestrel endpoint config adds an HTTPS listener next to it #}
+  {% do c1.environment.add_env("Kestrel__Endpoints__Https__Url", "https://*:%d" | format(values.network.https_port.port_number)) %}
+  {% do c1.environment.add_env("Kestrel__Endpoints__Https__Certificate__Path", values.consts.ssl_cert_path) %}
+  {% do c1.environment.add_env("Kestrel__Endpoints__Https__Certificate__KeyPath", values.consts.ssl_key_path) %}
+  {% do c1.add_port(values.network.https_port) %}
+  {% do tpl.portals.add(values.network.https_port, {"name": "HTTPS", "scheme": "https"}) %}
+{% endif %}
+
 {% do c1.environment.add_user_envs(values.cleanuparr.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}
