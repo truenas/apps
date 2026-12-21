@@ -5,14 +5,8 @@
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
-{% if values.network.certificate_id %}
-  {# The image ships neither curl nor wget, so query /healthz over TLS with openssl #}
-  {% set hc_request = "printf 'GET /healthz HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n'" %}
-  {% set hc_client = "openssl s_client -quiet -connect 127.0.0.1:%d 2>/dev/null"|format(values.network.http_port.port_number) %}
-  {% do c1.healthcheck.set_custom_test(["CMD-SHELL", "%s | %s | grep -q 'HTTP/1.1 200'"|format(hc_request, hc_client)]) %}
-{% else %}
-  {% do c1.healthcheck.set_test("http", {"port": values.network.http_port.port_number, "path": "/healthz"}) %}
-{% endif %}
+{# The image ships neither curl nor wget, and the REST port may serve TLS, so only check that it accepts connections #}
+{% do c1.healthcheck.set_test("tcp", {"port": values.network.http_port.port_number}) %}
 
 {% do c1.environment.add_env("QDRANT__STORAGE__STORAGE_PATH", values.consts.storage_path) %}
 {% do c1.environment.add_env("QDRANT__STORAGE__SNAPSHOT_PATH", values.consts.snapshots_path) %}
@@ -20,12 +14,11 @@
 {% do c1.environment.add_env("QDRANT__SERVICE__GRPC_PORT", values.network.grpc_port.port_number) %}
 {% do c1.environment.add_env("QDRANT__SERVICE__ENABLE_CORS", values.qdrant.enable_cors) %}
 
+{% do c1.environment.add_env("QDRANT__SERVICE__ENABLE_TLS", true if values.network.certificate_id else false) %}
 {% if values.network.certificate_id %}
   {% set cert = values.ix_certificates[values.network.certificate_id] %}
   {% do c1.configs.add("private", cert.privatekey, values.consts.ssl_key_path) %}
   {% do c1.configs.add("public", cert.certificate, values.consts.ssl_cert_path) %}
-  {# Enables TLS for both the REST (and Web UI) and the gRPC API #}
-  {% do c1.environment.add_env("QDRANT__SERVICE__ENABLE_TLS", true) %}
   {% do c1.environment.add_env("QDRANT__TLS__CERT", values.consts.ssl_cert_path) %}
   {% do c1.environment.add_env("QDRANT__TLS__KEY", values.consts.ssl_key_path) %}
 {% endif %}
