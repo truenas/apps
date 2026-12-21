@@ -15,7 +15,15 @@ _base = importlib.util.module_from_spec(_spec)
 sys.modules["base"] = _base
 _spec.loader.exec_module(_base)
 
+from base import docker_client  # noqa: E402 - needs the "base" package registered above
 from base.render import Render  # noqa: E402 - needs the "base" package registered above
+
+
+# Keep renders independent of a Docker engine running on the test machine,
+# tests that need one point DOCKER_SOCKET at a fake server themselves
+@pytest.fixture(autouse=True)
+def no_host_docker(monkeypatch):
+    monkeypatch.setattr(docker_client, "DOCKER_SOCKET", "/nonexistent/docker.sock")
 
 
 # Shared by the test modules, a module defining its own mock_values overrides this one
