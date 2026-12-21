@@ -96,6 +96,23 @@ questions:
                 description: Rocm Machine Learning Image
               - value: ml_openvino_image
                 description: Openvino Machine Learning Image
+        - variable: additional_ml_urls
+          label: Additional Machine Learning URLs
+          description: |
+            Extra (e.g. remote GPU) Machine Learning servers.</br>
+            The built-in Machine Learning container is always used first,
+            the URLs below are tried in order when it is unavailable.</br>
+            This list replaces the URL list in Immich's admin settings, which is read-only while Machine Learning is enabled here.
+          schema:
+            type: list
+            show_if: [["enable_ml", "=", true]]
+            default: []
+            items:
+              - variable: url
+                label: URL
+                schema:
+                  type: uri
+                  required: true
         - variable: log_level
           label: Log Level
           description: |
@@ -457,6 +474,83 @@ questions:
                         required: true
                         hidden: true
                         default: "data"
+                    - variable: acl_entries
+                      label: ACL Configuration
+                      schema:
+                        type: dict
+                        show_if: [["acl_enable", "=", true]]
+                        attrs: []
+              - variable: host_path_config
+                label: Host Path Configuration
+                schema:
+                  type: dict
+                  show_if: [["type", "=", "host_path"]]
+                  attrs:
+                    - variable: acl_enable
+                      label: Enable ACL
+                      description: Enable ACL for the storage.
+                      schema:
+                        type: boolean
+                        default: false
+                    - variable: acl
+                      label: ACL Configuration
+                      schema:
+                        type: dict
+                        show_if: [["acl_enable", "=", true]]
+                        attrs: []
+                        $ref:
+                          - "normalize/acl"
+                    - variable: path
+                      label: Host Path
+                      description: The host path to use for storage.
+                      schema:
+                        type: hostpath
+                        show_if: [["acl_enable", "=", false]]
+                        required: true
+
+        - variable: cache
+          label: Cache Storage
+          description: The path to store Immich server cache (downloaded data that needs to persist). Fast storage (SSD) is recommended.
+          schema:
+            type: dict
+            attrs:
+              - variable: type
+                label: Type
+                description: |
+                  ixVolume: Is dataset created automatically by the system.</br>
+                  Host Path: Is a path that already exists on the system.
+                schema:
+                  type: string
+                  required: true
+                  default: "ix_volume"
+                  enum:
+                    - value: "host_path"
+                      description: Host Path (Path that already exists on the system)
+                    - value: "ix_volume"
+                      description: ixVolume (Dataset created automatically by the system)
+              - variable: ix_volume_config
+                label: ixVolume Configuration
+                description: The configuration for the ixVolume dataset.
+                schema:
+                  type: dict
+                  show_if: [["type", "=", "ix_volume"]]
+                  $ref:
+                    - "normalize/ix_volume"
+                  attrs:
+                    - variable: acl_enable
+                      label: Enable ACL
+                      description: Enable ACL for the storage.
+                      schema:
+                        type: boolean
+                        default: false
+                    - variable: dataset_name
+                      label: Dataset Name
+                      description: The name of the dataset to use for storage.
+                      schema:
+                        type: string
+                        required: true
+                        hidden: true
+                        default: "cache"
                     - variable: acl_entries
                       label: ACL Configuration
                       schema:
