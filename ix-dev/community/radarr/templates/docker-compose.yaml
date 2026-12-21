@@ -5,12 +5,30 @@
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
-{% do c1.healthcheck.set_test("curl", {"port": values.network.web_port.port_number, "path": "/ping"}) %}
 {% do c1.environment.add_env("RADARR__SERVER__PORT", values.network.web_port.port_number) %}
 {% do c1.environment.add_env("RADARR__APP__INSTANCENAME", values.radarr.instance_name) %}
 {% do c1.environment.add_user_envs(values.radarr.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}
+
+{% if values.network.certificate_id %}
+  {% if values.network.https_port.port_number == values.network.web_port.port_number %}
+    {% do tpl.funcs.fail("The HTTPS port must differ from the WebUI port.") %}
+  {% endif %}
+  {% set cert = values.ix_certificates[values.network.certificate_id] %}
+  {% do c1.configs.add("private", cert.privatekey, values.consts.ssl_key_path) %}
+  {% do c1.configs.add("public", cert.certificate, values.consts.ssl_cert_path) %}
+  {# Radarr keeps serving HTTP on its Port and adds an HTTPS listener on SslPort, loading the PEM cert and key #}
+  {% do c1.environment.add_env("RADARR__SERVER__ENABLESSL", true) %}
+  {% do c1.environment.add_env("RADARR__SERVER__SSLPORT", values.network.https_port.port_number) %}
+  {% do c1.environment.add_env("RADARR__SERVER__SSLCERTPATH", values.consts.ssl_cert_path) %}
+  {% do c1.environment.add_env("RADARR__SERVER__SSLKEYPATH", values.consts.ssl_key_path) %}
+  {% do c1.healthcheck.set_test("curl", {"port": values.network.https_port.port_number, "path": "/ping", "scheme": "https"}) %}
+  {% do c1.add_port(values.network.https_port) %}
+  {% do tpl.portals.add(values.network.https_port, {"name": "HTTPS", "scheme": "https"}) %}
+{% else %}
+  {% do c1.healthcheck.set_test("curl", {"port": values.network.web_port.port_number, "path": "/ping"}) %}
+{% endif %}
 
 {% do c1.add_storage("/config", values.storage.config) %}
 {% do perm_container.add_or_skip_action("config", values.storage.config, perms_config) %}
