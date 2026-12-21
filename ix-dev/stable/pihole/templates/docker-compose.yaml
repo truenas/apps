@@ -28,13 +28,11 @@
 {% endif %}
 
 {% if values.network.certificate_id %}
-  {% if not values.network.https_port.bind_mode %}
-    {% do tpl.funcs.fail("Expected [network.https_port.bind_mode] to be set when [network.certificate_id] is set") %}
-  {% endif %}
   {% set cert = values.ix_certificates[values.network.certificate_id] %}
   {# FTL expects a single PEM file that contains both the certificate and the private key #}
-  {% do c1.configs.add("tls", cert.certificate ~ "\n" ~ cert.privatekey, values.consts.ssl_cert_path) %}
+  {% do c1.configs.add("tls", "%s\n%s"|format(cert.certificate, cert.privatekey), values.consts.ssl_cert_path) %}
   {% do c1.environment.add_env("FTLCONF_webserver_tls_cert", values.consts.ssl_cert_path) %}
+  {% do tpl.portals.add(values.network.https_port, {"name": "Web UI HTTPS", "scheme": "https", "path": "/admin/"}) %}
 {% endif %}
 
 {% do c1.environment.add_env("FTLCONF_webserver_port", web_ports.x|join(",")) %}
@@ -68,9 +66,6 @@
 {% endfor %}
 
 {% do tpl.portals.add(values.network.web_port, {"path": "/admin/"}) %}
-{% if values.network.certificate_id %}
-  {% do tpl.portals.add(values.network.https_port, {"name": "Web UI HTTPS", "scheme": "https", "path": "/admin/"}) %}
-{% endif %}
 
 {% do tpl.notes.declare_risk("host_network") %}
 
