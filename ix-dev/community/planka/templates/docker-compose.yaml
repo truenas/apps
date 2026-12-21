@@ -4,6 +4,8 @@
   {% do tpl.notes.add_deprecation("Postgres 17 is deprecated and will be removed in the near future. Please upgrade.") %}
 {% endif %} #}
 
+{% set scheme = "https" if values.network.certificate_id else "http" %}
+
 {% set planka_net = tpl.networks.create_internal("planka-net") %}
 
 {% set c1 = tpl.add_container(values.consts.planka_container_name, "image") %}
@@ -35,6 +37,20 @@
   {% do c1.environment.add_env("DEFAULT_ADMIN_USERNAME", values.planka.default_admin_username) %}
   {% do c1.environment.add_env("DEFAULT_ADMIN_PASSWORD", values.planka.default_admin_password) %}
 {% endif %}
+{% if values.network.certificate_id %}
+  {# Socket and CORS origins are built from BASE_URL, so it has to carry the scheme the WebUI is served with #}
+  {% if not values.planka.base_url.startswith("https://") %}
+    {% do tpl.funcs.fail("Expected [planka.base_url] to start with [https://] when [network.certificate_id] is set") %}
+  {% endif %}
+  {% set cert = values.ix_certificates[values.network.certificate_id] %}
+  {#
+    Planka lifts Sails with its env/cmdline config loader, which maps sails_* variables
+    onto sails.config (__ separates nested keys). With sails.config.ssl.key and
+    sails.config.ssl.cert set (PEM contents), Sails starts an HTTPS server on PORT.
+  #}
+  {% do c1.environment.add_env("sails_ssl__key", cert.privatekey) %}
+  {% do c1.environment.add_env("sails_ssl__cert", cert.certificate) %}
+{% endif %}
 {% do c1.environment.add_user_envs(values.planka.additional_envs) %}
 
 {% do c1.add_storage("/app/data", values.storage.data) %}
@@ -51,7 +67,7 @@
   {% do perm_container.add_or_skip_action(store.mount_path, store, perms_config) %}
 {% endfor %}
 
-{% do c1.healthcheck.set_test("wget", {"port": values.network.web_port.port_number}) %}
+{% do c1.healthcheck.set_test("wget", {"port": values.network.web_port.port_number, "scheme": scheme}) %}
 {% do c1.add_port(values.network.web_port) %}
 
 {% if perm_container.has_actions() %}
@@ -60,6 +76,6 @@
   {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
-{% do tpl.portals.add(values.network.web_port) %}
+{% do tpl.portals.add(values.network.web_port, {"scheme": scheme}) %}
 
 {{ tpl.render() | tojson }}
