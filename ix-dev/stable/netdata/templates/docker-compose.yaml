@@ -20,19 +20,17 @@
 {% do c1.remove_security_opt("no-new-privileges") %}
 {% do c1.add_security_opt("apparmor", "unconfined") %}
 
+{% set scheme = "https" if values.network.certificate_id else "http" %}
+{% do c1.healthcheck.set_test("curl", {"port": values.network.web_port.port_number, "path": "/api/v1/info", "scheme": scheme}) %}
+
 {% if values.network.certificate_id %}
   {% set cert = values.ix_certificates[values.network.certificate_id] %}
   {% do c1.configs.add("private", cert.privatekey, values.consts.ssl_key_path) %}
   {% do c1.configs.add("public", cert.certificate, values.consts.ssl_cert_path) %}
-  {# The entrypoint passes its arguments to netdata, "-W set" sets a netdata.conf option #}
   {% do c1.set_command([
     "-W", "set", "web", "ssl key", values.consts.ssl_key_path,
     "-W", "set", "web", "ssl certificate", values.consts.ssl_cert_path,
   ]) %}
-  {# The image health check queries the API over plain HTTP, which is redirected to HTTPS #}
-  {% do c1.healthcheck.set_test("curl", {"port": values.network.web_port.port_number, "path": "/api/v1/info", "scheme": "https"}) %}
-{% else %}
-  {% do c1.healthcheck.set_custom_test(["CMD", "/usr/sbin/health.sh"]) %}
 {% endif %}
 
 {% do c1.environment.add_env("NETDATA_LISTENER_PORT", values.network.web_port.port_number) %}
@@ -63,7 +61,7 @@
   {% do c1.add_storage(store.mount_path, store) %}
 {% endfor %}
 
-{% do tpl.portals.add(values.network.web_port, {"scheme": "https" if values.network.certificate_id else "http", "path": "/v3"}) %}
+{% do tpl.portals.add(values.network.web_port, {"path": "/v3", "scheme": scheme}) %}
 {% do tpl.notes.declare_risk("docker_access") %}
 {% do tpl.notes.declare_risk("host_capabilities") %}
 {% do tpl.notes.declare_risk("host_network") %}
