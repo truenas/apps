@@ -10,7 +10,7 @@
 
 {% do c1.environment.add_env("LUNETKA_PORT", values.network.web_port.port_number) %}
 {% do c1.environment.add_env("LUNETKA_HOST", "0.0.0.0") %}
-{% do c1.environment.add_env("DATA_DIR", "/data") %}
+{% do c1.environment.add_env("DATA_DIR", values.consts.data_path) %}
 {% do c1.environment.add_env("LUNETKA_INSTALL", "truenas") %}
 {% do c1.environment.add_env("LUNETKA_UID", values.run_as.user) %}
 {% do c1.environment.add_env("LUNETKA_GID", values.run_as.group) %}
@@ -18,15 +18,11 @@
 
 {% do c1.add_port(values.network.web_port) %}
 
-{% do c1.add_storage("/data", values.storage.data) %}
+{% do c1.add_storage(values.consts.data_path, values.storage.data) %}
 {% do perm_container.add_or_skip_action("data", values.storage.data, perms_config) %}
 
-{% if values.storage.tailscale_socket.enabled %}
-  {% do c1.add_storage("/var/run/tailscale", {
-    "type": "host_path",
-    "read_only": true,
-    "host_path_config": values.storage.tailscale_socket.host_path_config,
-  }) %}
+{% if values.storage.enable_tailscale_socket %}
+  {% do c1.add_storage(values.consts.socket_path, dict(values.storage.tailscale_socket, **{"read_only": true})) %}
 {% endif %}
 
 {% for store in values.storage.additional_storage %}
