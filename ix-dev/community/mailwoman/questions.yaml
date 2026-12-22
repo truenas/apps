@@ -28,20 +28,6 @@ questions:
     schema:
       type: dict
       attrs:
-        - variable: data_policy
-          label: Data License Policy
-          description: Standing data-license policy for gazetteer retrieval.
-          schema:
-            type: string
-            default: "standard"
-            required: true
-            enum:
-              - value: "standard"
-                description: Standard (all configured sources)
-              - value: "strict"
-                description: Strict (exclude share-alike and non-commercial sources)
-              - value: "no-share-alike"
-                description: No Share-Alike (exclude ODbL/CC-BY-SA sources)
         - variable: batch_max
           label: Maximum Batch Size
           description: Maximum number of rows accepted by batch endpoints.
@@ -50,20 +36,6 @@ questions:
             default: 1000
             min: 1
             required: true
-        - variable: source_order
-          label: Retrieval Source Order
-          description: Default retrieval source precedence when geocoding.
-          schema:
-            type: string
-            default: "registers-first"
-            required: true
-            enum:
-              - value: "registers-first"
-                description: Registers First (official address registers before OSM)
-              - value: "osm-first"
-                description: OSM First (OpenStreetMap before registers)
-              - value: "osm-first-strict"
-                description: OSM First Strict
         - variable: additional_envs
           label: Additional Environment Variables
           schema:
@@ -141,6 +113,7 @@ questions:
                 label: Port Number
                 schema:
                   type: int
+                  show_if: [["bind_mode", "=", "published"]]
                   default: 30688
                   min: 1
                   max: 65535
@@ -165,7 +138,6 @@ questions:
           description: The docker networks to join
           schema:
             type: list
-            show_if: [["host_network", "=", false]]
             default: []
             items:
               - variable: network
@@ -249,13 +221,6 @@ questions:
                                         schema:
                                           type: int
                                           "null": true
-        - variable: host_network
-          label: Host Network
-          description: |
-            Bind to the host network. It's recommended to keep this disabled.
-          schema:
-            type: boolean
-            default: false
   - variable: storage
     label: ""
     group: Storage Configuration
@@ -265,8 +230,11 @@ questions:
         - variable: data
           label: Gazetteer Data Storage
           description: |
-            Optional directory mounted at /data containing SQLite gazetteer databases.
-            Mailwoman runs in parse-only mode when this directory is empty.
+            Optional directory mounted at /data containing SQLite gazetteer databases.</br>
+            Address parsing works out of the box without a gazetteer.</br>
+            To enable geocoding, batch, and reverse endpoints, pull the worldwide places gazetteer (~5.1 GB) into the host directory using the same image:</br>
+            docker run --rm --user 568:568 -v /path/to/mailwoman-data:/data ghcr.io/sister-software/mailwoman:13.1.0-distroless node_modules/mailwoman/out/cli/main.js data pull places</br>
+            The host directory must be writable by UID/GID 568 (or the configured Run As user and group) during data pull.
           schema:
             type: dict
             attrs:
@@ -558,11 +526,3 @@ questions:
                   type: int
                   default: 2048
                   required: true
-        - variable: gpus
-          group: Resources Configuration
-          label: GPU Configuration
-          schema:
-            type: dict
-            $ref:
-              - "definitions/gpu_configuration"
-            attrs: []

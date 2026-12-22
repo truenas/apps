@@ -5,16 +5,17 @@
 {% set perm_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
+{% do c1.set_read_only(true) %}
 {% do c1.healthcheck.set_test("node", {"binary": "/nodejs/bin/node", "port": values.consts.internal_web_port, "path": "/health"}) %}
 {% do c1.healthcheck.set_start_period(60) %}
 
 {% do c1.environment.add_env("MAILWOMAN_DATA_ROOT", values.consts.data_path) %}
-{% do c1.environment.add_env("MAILWOMAN_DATA_POLICY", values.mailwoman.data_policy) %}
 {% do c1.environment.add_env("MAILWOMAN_BATCH_MAX", values.mailwoman.batch_max) %}
-{% do c1.environment.add_env("MAILWOMAN_SOURCE_ORDER", values.mailwoman.source_order) %}
 {% do c1.environment.add_user_envs(values.mailwoman.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port, {"container_port": values.consts.internal_web_port}) %}
+
+{% do c1.add_storage("/tmp", {"type": "tmpfs", "tmpfs_config": {"uid": values.run_as.user, "gid": values.run_as.group}}) %}
 
 {% do c1.add_storage(values.consts.data_path, values.storage.data) %}
 {% do perm_container.add_or_skip_action("data", values.storage.data, perm_config) %}
@@ -29,8 +30,6 @@
   {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
-{% do tpl.portals.add(values.network.web_port, {"port": values.consts.internal_web_port if values.network.host_network else None}) %}
-
-{% do tpl.notes.declare_risk("host_network") %}
+{% do tpl.portals.add(values.network.web_port) %}
 
 {{ tpl.render() | tojson }}
