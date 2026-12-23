@@ -2,25 +2,26 @@
 
 {% set c1 = tpl.add_container(values.consts.stroopwafelcast_container_name, "image") %}
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
-{% set perm_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
+{% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
-{% do c1.healthcheck.set_test("curl", {"port": values.consts.internal_web_port, "path": "/api/health"}) %}
+{% do c1.healthcheck.set_test("curl", {"port": values.network.web_port.port_number, "path": "/api/health"}) %}
 
-{% do c1.environment.add_env("ASPNETCORE_HTTP_PORTS", values.consts.internal_web_port) %}
+{% do c1.environment.add_env("ASPNETCORE_HTTP_PORTS", values.network.web_port.port_number) %}
+{% do c1.environment.add_env("STROOPWAFELCAST_DATA_DIR", values.consts.config_path) %}
 {% do c1.environment.add_user_envs(values.stroopwafelcast.additional_envs) %}
 
-{% do c1.add_port(values.network.web_port, {"container_port": values.consts.internal_web_port}) %}
+{% do c1.add_port(values.network.web_port) %}
 
-{% do c1.add_storage("/config", values.storage.config) %}
-{% do perm_container.add_or_skip_action("config", values.storage.config, perm_config) %}
+{% do c1.add_storage(values.consts.config_path, values.storage.config) %}
+{% do perm_container.add_or_skip_action("config", values.storage.config, perms_config) %}
 
 {# The app only reads the media, so it never gets to write there #}
 {% do c1.add_storage("/media", dict(values.storage.media, read_only=true)) %}
 
 {% for store in values.storage.additional_storage %}
   {% do c1.add_storage(store.mount_path, store) %}
-  {% do perm_container.add_or_skip_action(store.mount_path, store, perm_config) %}
+  {% do perm_container.add_or_skip_action(store.mount_path, store, perms_config) %}
 {% endfor %}
 
 {% if perm_container.has_actions() %}
