@@ -4,6 +4,9 @@
 
 This is the successor to the legacy MinIO™ application.
 
+**Notice:** MinIO AIStor Free carries strict non-commercial, non-production, and capacity limits.
+Please review the [MinIO AIStor Free Tier License Agreement](https://www.min.io/legal/aistor-free-agreement) before installing.
+
 <!-- x-readme:warnings:start -->
 
 **!!! WARNING !!!**
