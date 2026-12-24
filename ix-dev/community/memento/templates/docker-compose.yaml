@@ -29,26 +29,25 @@
 {% do c1.healthcheck.set_test("http", {"port": values.network.web_port.port_number, "path": "/api/build-info"}) %}
 
 {% do c1.environment.add_env("PORT", values.network.web_port.port_number) %}
-{# The image listens on IPv4 only by default #}
 {% do c1.environment.add_env("HOSTNAME", "::") %}
 {% do c1.environment.add_env("NEXTAUTH_URL", values.memento.base_url.rstrip("/")) %}
 {% do c1.environment.add_env("NEXTAUTH_SECRET", values.memento.secret_key) %}
 {% do c1.environment.add_env("MASTER_ENCRYPTION_KEY", values.memento.encryption_key) %}
 {% do c1.environment.add_env("DATABASE_URL", postgres.get_url("postgresql")) %}
 {% do c1.environment.add_env("REDIS_URL", redis.get_url("redis")) %}
-{# The pg_dump of the image is older than the server, and the storage has its own snapshots #}
 {% do c1.environment.add_env("SKIP_PREMIGRATE_BACKUP", "1") %}
+{% do c1.environment.add_env("DEFAULT_TIMEZONE", values.TZ) %}
 
 {% if values.memento.enable_mcp %}
   {% set mcp = tpl.add_container(values.consts.mcp_container_name, "mcp_image") %}
   {% do mcp.set_user(values.run_as.user, values.run_as.group) %}
   {% do mcp.add_network(memento_net) %}
-  {# The app creates the tables #}
   {% do mcp.depends.add_dependency(values.consts.memento_container_name, "service_healthy") %}
   {% do mcp.healthcheck.set_test("wget", {"port": values.consts.internal_mcp_port, "path": "/health", "spider": false}) %}
   {% do mcp.environment.add_env("PORT", values.consts.internal_mcp_port) %}
   {% do mcp.environment.add_env("MCP_MODE", "sse") %}
-  {% do mcp.environment.add_env("MCP_REQUIRE_AUTH", "true") %}
+  {% do mcp.environment.add_env("MCP_REQUIRE_AUTH", true) %}
+  {% do mcp.environment.add_env("DEFAULT_TIMEZONE", values.TZ) %}
   {% do mcp.environment.add_env("DATABASE_URL", postgres.get_url("postgresql")) %}
   {% do mcp.environment.add_env("APP_BASE_URL", "http://%s:%d" | format(values.consts.memento_container_name, values.network.web_port.port_number)) %}
 
