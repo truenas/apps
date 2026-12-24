@@ -12,4 +12,6 @@ The following additional privileges may be enabled from installing this applicat
 
 • Host Networking
 
+• mDNS Announcements
+
 <!-- x-readme:warnings:end -->
