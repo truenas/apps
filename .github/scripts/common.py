@@ -12,7 +12,9 @@ PLATFORM = "linux/amd64"
 APPS_ROOT_DIR = Path("ix-dev")
 LIBRARY_DIR = Path("library")
 # Unversioned source of an app's own library, copied to templates/library/<train>/<app>/v<version>
+# (for the Jinja stub) and to templates/lib (for the native renderer)
 APP_LIBRARY_SOURCE_DIR = "lib"
+NATIVE_APP_LIBRARY_DIR = "templates/lib"
 TEST_VALUES_DIR = "templates/test_values"
 RENDERED_COMPOSE_PATH = "templates/rendered/docker-compose.yaml"
 APP_METADATA_FILE = "app.yaml"
