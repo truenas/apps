@@ -14,61 +14,37 @@
 {% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, values.magic_frame.postgres_image_selector, pg_config, perm_container) %}
 {% do postgres.container.add_network(mf_net) %}
 
-{# App container: listens on 3000 inside the internal network only; Caddy publishes it. #}
 {% set c1 = tpl.add_container(values.consts.magic_frame_container_name, "image") %}
-{# Caddy's built-in default config proxies to "app:3000", so the app needs that alias. #}
-{% do c1.add_network(mf_net, {"aliases": ["app"]}) %}
+{% do c1.add_network(mf_net) %}
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
 {% do c1.depends.add_dependency(values.consts.postgres_container_name, "service_healthy") %}
-{% do c1.healthcheck.set_test("wget", {"port": values.consts.app_port, "path": "/login", "busybox": true, "spider": false}) %}
+{% do c1.healthcheck.set_test("wget", {"port": values.network.web_port.port_number, "path": "/login", "busybox": true, "spider": false}) %}
+
 {# The startup command runs "npx prisma", which needs a writable HOME. #}
 {% do c1.environment.add_env("HOME", "/tmp") %}
+{% do c1.environment.add_env("PORT", values.network.web_port.port_number) %}
 {% do c1.environment.add_env("NODE_ENV", "production") %}
 {% do c1.environment.add_env("DATABASE_URL", postgres.get_url("postgresql")) %}
 {% do c1.environment.add_env("SESSION_SECRET", values.magic_frame.session_secret) %}
 {% do c1.environment.add_env("APP_BASE_URL", values.magic_frame.app_base_url) %}
 {% do c1.environment.add_env("TRUSTED_PROXY_HOPS", values.magic_frame.trusted_proxy_hops) %}
-{% do c1.environment.add_env("CADDY_ADMIN_URL", "http://%s:%d"|format(values.consts.caddy_container_name, values.consts.caddy_admin_port)) %}
 {% do c1.environment.add_user_envs(values.magic_frame.additional_envs) %}
+
+{% do c1.add_port(values.network.web_port) %}
 
 {% do c1.add_storage("/app/configs", values.storage.configs) %}
 {% do perm_container.add_or_skip_action("configs", values.storage.configs, perm_config) %}
 {% do c1.add_storage("/app/wallpapers", values.storage.wallpapers) %}
 {% do perm_container.add_or_skip_action("wallpapers", values.storage.wallpapers, perm_config) %}
-{# Shared with Caddy: the app writes the Caddyfile here, Caddy reads it from /etc/caddy. #}
-{% do c1.add_storage("/caddy/config", values.storage.caddy_config) %}
-{% do perm_container.add_or_skip_action("caddy-config", values.storage.caddy_config, perm_config) %}
 
 {% for store in values.storage.additional_storage %}
   {% do c1.add_storage(store.mount_path, store) %}
   {% do perm_container.add_or_skip_action(store.mount_path, store, perm_config) %}
 {% endfor %}
 
-{# Caddy: reverse proxy (and optional automatic HTTPS configured from the app). #}
-{% set c2 = tpl.add_container(values.consts.caddy_container_name, "caddy_image") %}
-{% do c2.add_network(mf_net) %}
-{% do c2.set_user(values.run_as.user, values.run_as.group) %}
-{# Caddy listens on :80 (and :443 once HTTPS is set up in the app). The caddy binary carries the
-   cap_net_bind_service file capability, so the container needs it in its set to exec at all. #}
-{% do c2.add_caps(["NET_BIND_SERVICE"]) %}
-{% do c2.depends.add_dependency(values.consts.magic_frame_container_name, "service_healthy") %}
-{% do c2.healthcheck.set_test("wget", {"port": values.consts.caddy_http_port, "path": "/login", "busybox": true, "spider": false}) %}
-{% do c2.environment.add_env("XDG_DATA_HOME", "/data") %}
-{% do c2.environment.add_env("XDG_CONFIG_HOME", "/config") %}
-{% do c2.add_storage("/etc/caddy", values.storage.caddy_config) %}
-{% do c2.add_storage("/data", values.storage.caddy_data) %}
-{% do perm_container.add_or_skip_action("caddy-data", values.storage.caddy_data, perm_config) %}
-{# Caddy's autosave of the last loaded config; regenerated on every start. #}
-{% set caddy_autosave = {"type": "temporary", "volume_config": {"volume_name": "caddy-autosave"}} %}
-{% do c2.add_storage("/config", caddy_autosave) %}
-{% do perm_container.add_or_skip_action("caddy-autosave", caddy_autosave, perm_config) %}
-
-{% do c2.add_port(values.network.web_port, {"container_port": values.consts.caddy_http_port}) %}
-
 {% if perm_container.has_actions() %}
   {% do perm_container.activate() %}
   {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do c2.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
