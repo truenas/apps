@@ -1,0 +1,205 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+
+{# GOATFLOW_SECURE_KEY is decoded as 32 bytes of hex (internal/platform/secureconfig) #}
+{% if not tpl.funcs.match_regex(values.goatflow.secure_key, "^[0-9a-fA-F]{64}\\Z") %}
+  {% do tpl.funcs.fail("Application Secure Key must be exactly 64 hex characters (openssl rand -hex 32)") %}
+{% endif %}
+
+{% set goatflow_net = tpl.networks.create_internal("goatflow-net") %}
+{% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
+
+{% set mariadb_config = {
+  "user": values.consts.db_user,
+  "root_password": values.goatflow.db_root_password,
+  "password": values.goatflow.db_password,
+  "database": values.consts.db_name,
+  "volume": values.storage.mariadb_data,
+} %}
+{% set mariadb = tpl.deps.mariadb(values.consts.mariadb_container_name, "mariadb_image", mariadb_config, perm_container) %}
+{% do mariadb.container.add_network(goatflow_net) %}
+
+{% set valkey_config = {
+  "password": values.goatflow.valkey_password,
+  "volume": {"type": "temporary", "volume_config": {"volume_name": "valkey-data"}},
+} %}
+{% set valkey = tpl.deps.redis(values.consts.valkey_container_name, "valkey_image", valkey_config, perm_container) %}
+{% do valkey.container.add_network(goatflow_net) %}
+
+{% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
+{% do perm_container.add_or_skip_action("goatflow_data", values.storage.data, perms_config) %}
+{% do perm_container.add_or_skip_action("goatflow_plugins", values.storage.plugins, perms_config) %}
+{% for store in values.storage.additional_storage %}
+  {% do perm_container.add_or_skip_action(store.mount_path, store, perms_config) %}
+{% endfor %}
+
+{% set db_env = {
+  "DB_DRIVER": "mariadb",
+  "DB_MYSQL_HOST": values.consts.mariadb_container_name,
+  "DB_MYSQL_PORT": 3306,
+  "DB_MYSQL_NAME": values.consts.db_name,
+  "DB_MYSQL_USER": values.consts.db_user,
+  "DB_MYSQL_PASSWORD": values.goatflow.db_password,
+} %}
+
+{% set app_env = {
+  "APP_ENV": "production",
+  "APP_PORT": values.consts.internal_app_port,
+  "GOATFLOW_VALKEY_HOST": values.consts.valkey_container_name,
+  "GOATFLOW_VALKEY_PORT": 6379,
+  "GOATFLOW_VALKEY_PASSWORD": values.goatflow.valkey_password,
+  "JWT_SECRET": values.goatflow.jwt_secret,
+  "JWT_ACCESS_TOKEN_EXPIRY": "15m",
+  "JWT_REFRESH_TOKEN_EXPIRY": "7d",
+  "GOATFLOW_SECURE_KEY": values.goatflow.secure_key,
+  "GOATFLOW_ADMIN_PASSWORD": values.goatflow.admin_password,
+  "PASSWORD_HASH_TYPE": "bcrypt",
+  "MIGRATE_PASSWORD_HASHES": false,
+  "STORAGE_PATH": "/app/storage",
+  "GOATFLOW_PLUGIN_LAZY_LOAD": true,
+  "GOATFLOW_PLUGIN_HOT_RELOAD": false,
+  "GOATFLOW_EMAIL_ENABLED": values.goatflow.email_enabled,
+  "GOATFLOW_EMAIL_FROM": values.goatflow.email_from,
+  "GOATFLOW_EMAIL_SMTP_HOST": values.goatflow.smtp_host,
+  "GOATFLOW_EMAIL_SMTP_PORT": values.goatflow.smtp_port,
+  "GOATFLOW_EMAIL_SMTP_USER": values.goatflow.smtp_user,
+  "GOATFLOW_EMAIL_SMTP_PASSWORD": values.goatflow.smtp_password,
+  "GOATFLOW_EMAIL_SMTP_TLS": values.goatflow.smtp_tls,
+} %}
+{% if values.goatflow.base_url %}
+  {% do app_env.update({"BASE_URL": values.goatflow.base_url}) %}
+{% endif %}
+{% do app_env.update(db_env) %}
+
+{% set c1 = tpl.add_container(values.consts.goatflow_container_name, "image") %}
+{% do c1.add_network(goatflow_net) %}
+{% do c1.set_user(values.run_as.user, values.run_as.group) %}
+{% do c1.set_grace_period(45) %}
+{% do c1.depends.add_dependency(values.consts.mariadb_container_name, "service_healthy") %}
+{% do c1.depends.add_dependency(values.consts.valkey_container_name, "service_healthy") %}
+{% do c1.healthcheck.set_test("wget", {"port": values.consts.internal_app_port, "path": "/health"}) %}
+{% do c1.healthcheck.set_start_period(30) %}
+{% do c1.healthcheck.set_retries(5) %}
+{% for env_name, env_value in app_env.items() %}
+  {% do c1.environment.add_env(env_name, env_value) %}
+{% endfor %}
+{% do c1.environment.add_user_envs(values.goatflow.additional_envs) %}
+{% do c1.add_storage("/app/storage", values.storage.data) %}
+{% do c1.add_storage("/app/config/plugins", values.storage.plugins) %}
+{% for store in values.storage.additional_storage %}
+  {% do c1.add_storage(store.mount_path, store) %}
+{% endfor %}
+
+{% set use_tls = values.network.certificate_id %}
+{% set fe_enabled = values.goatflow.enable_customer_fe %}
+{% if not use_tls %}
+  {% do c1.add_port(values.network.web_port, {"container_port": values.consts.internal_app_port}) %}
+{% endif %}
+
+{% set runner = tpl.add_container(values.consts.runner_container_name, "image") %}
+{% do runner.add_network(goatflow_net) %}
+{% do runner.set_user(values.run_as.user, values.run_as.group) %}
+{% do runner.set_grace_period(45) %}
+{% do runner.depends.add_dependency(values.consts.mariadb_container_name, "service_healthy") %}
+{% do runner.set_command(["./goats", "-mode", "runner"]) %}
+{% do runner.healthcheck.set_test("pidof", {"process": "goats"}) %}
+{% do runner.healthcheck.set_interval(60) %}
+{% do runner.healthcheck.set_retries(3) %}
+{% do runner.healthcheck.set_start_period(30) %}
+{% for env_name, env_value in app_env.items() %}
+  {% do runner.environment.add_env(env_name, env_value) %}
+{% endfor %}
+{% do runner.environment.add_user_envs(values.goatflow.additional_envs) %}
+{% do runner.add_storage("/app/config/plugins", values.storage.plugins) %}
+
+{% if fe_enabled %}
+  {% set fe = tpl.add_container(values.consts.customer_fe_container_name, "image") %}
+  {% do fe.add_network(goatflow_net) %}
+  {% do fe.set_user(values.run_as.user, values.run_as.group) %}
+  {% do fe.set_grace_period(45) %}
+  {% do fe.depends.add_dependency(values.consts.mariadb_container_name, "service_healthy") %}
+  {% do fe.depends.add_dependency(values.consts.valkey_container_name, "service_healthy") %}
+  {% do fe.healthcheck.set_test("wget", {"port": values.consts.internal_app_port, "path": "/health"}) %}
+  {% do fe.healthcheck.set_start_period(30) %}
+  {% do fe.healthcheck.set_retries(5) %}
+  {% for env_name, env_value in app_env.items() %}
+    {% do fe.environment.add_env(env_name, env_value) %}
+  {% endfor %}
+  {% do fe.environment.add_env("CUSTOMER_FE_ONLY", true) %}
+  {% do fe.environment.add_user_envs(values.goatflow.additional_envs) %}
+  {% do fe.add_storage("/app/storage", values.storage.data) %}
+  {% do fe.add_storage("/app/config/plugins", values.storage.plugins) %}
+  {% if not use_tls %}
+    {% do fe.add_port(values.network.customer_fe_port, {"container_port": values.consts.internal_app_port}) %}
+  {% endif %}
+{% endif %}
+
+{% if use_tls %}
+  {% set caddy_data = {"type": "temporary", "volume_config": {"volume_name": "caddy-data"}} %}
+  {% set caddy_config = {"type": "temporary", "volume_config": {"volume_name": "caddy-config"}} %}
+  {% do perm_container.add_or_skip_action("caddy_data", caddy_data, perms_config) %}
+  {% do perm_container.add_or_skip_action("caddy_config", caddy_config, perms_config) %}
+  {% set caddyfile -%}
+{
+	admin off
+	auto_https off
+}
+
+:{{ values.consts.internal_https_port }} {
+	tls {{ values.consts.ssl_cert_path }} {{ values.consts.ssl_key_path }}
+	reverse_proxy http://{{ values.consts.goatflow_container_name }}:{{ values.consts.internal_app_port }}
+}
+{% if fe_enabled %}
+
+:{{ values.consts.internal_fe_https_port }} {
+	tls {{ values.consts.ssl_cert_path }} {{ values.consts.ssl_key_path }}
+	reverse_proxy http://{{ values.consts.customer_fe_container_name }}:{{ values.consts.internal_app_port }}
+}
+{% endif %}
+  {%- endset %}
+  {% set caddy = tpl.add_container(values.consts.caddy_container_name, "caddy_image") %}
+  {% do caddy.add_network(goatflow_net) %}
+  {% do caddy.set_user(values.run_as.user, values.run_as.group) %}
+  {% do caddy.add_caps(["NET_BIND_SERVICE"]) %}
+  {% do caddy.depends.add_dependency(values.consts.goatflow_container_name, "service_healthy") %}
+  {% if fe_enabled %}
+    {% do caddy.depends.add_dependency(values.consts.customer_fe_container_name, "service_healthy") %}
+  {% endif %}
+  {% do caddy.healthcheck.set_test("curl", {"port": values.consts.internal_https_port, "path": "/health", "scheme": "https"}) %}
+  {% do caddy.healthcheck.set_start_period(30) %}
+  {% do caddy.healthcheck.set_retries(5) %}
+  {% set cert = values.ix_certificates[values.network.certificate_id] %}
+  {% do caddy.configs.add("private", cert.privatekey, values.consts.ssl_key_path) %}
+  {% do caddy.configs.add("public", cert.certificate, values.consts.ssl_cert_path) %}
+  {% do caddy.configs.add("caddyfile", caddyfile, values.consts.caddyfile_path) %}
+  {% do caddy.add_storage("/data", caddy_data) %}
+  {% do caddy.add_storage("/config", caddy_config) %}
+  {% do caddy.add_port(values.network.web_port, {"container_port": values.consts.internal_https_port}) %}
+  {% if fe_enabled %}
+    {% do caddy.add_port(values.network.customer_fe_port, {"container_port": values.consts.internal_fe_https_port}) %}
+  {% endif %}
+{% endif %}
+
+{% if perm_container.has_actions() %}
+  {% do perm_container.activate() %}
+  {% do mariadb.container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do valkey.container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do runner.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% if fe_enabled %}
+    {% do fe.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% endif %}
+  {% if use_tls %}
+    {% do caddy.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% endif %}
+{% endif %}
+
+{% if values.network.web_port.bind_mode == "published" %}
+  {% do tpl.portals.add(values.network.web_port, {"scheme": "https" if use_tls else "http"}) %}
+{% endif %}
+{% if fe_enabled and values.network.customer_fe_port.bind_mode == "published" %}
+  {% do tpl.portals.add(values.network.customer_fe_port, {"name": "Customer Portal", "scheme": "https" if use_tls else "http"}) %}
+{% endif %}
+
+{% do tpl.notes.set_body(values.consts.notes_body) %}
+
+{{ tpl.render() | tojson }}
