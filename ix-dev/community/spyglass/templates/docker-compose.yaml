@@ -14,16 +14,14 @@
 {% do c1.healthcheck.set_test("http", {"port": values.network.web_port.port_number, "path": "/api/health"}) %}
 
 {% do c1.environment.add_env("GL_DATABASE_PATH", "%s/spyglass.sqlite3"|format(values.consts.data_path)) %}
-{% do c1.environment.add_env("GL_GUEST_DRIVE_PATH", values.consts.guest_path) %}
+{# Upstream only checks that this directory exists, and refuses requests if it does not #}
+{% do c1.environment.add_env("GL_GUEST_DRIVE_PATH", values.consts.data_path) %}
 {% do c1.environment.add_user_envs(values.spyglass.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}
 
 {% do c1.add_storage(values.consts.data_path, values.storage.data) %}
 {% do perm_container.add_or_skip_action("data", values.storage.data, perm_config) %}
-
-{# Only checked for being there: read-only, and its permissions belong to Radarr and Sonarr #}
-{% do c1.add_storage(values.consts.guest_path, dict(values.storage.guest, read_only=true)) %}
 
 {% for store in values.storage.additional_storage %}
   {% do c1.add_storage(store.mount_path, store) %}
