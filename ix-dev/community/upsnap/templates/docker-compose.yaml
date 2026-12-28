@@ -10,13 +10,20 @@
 {% do c1.add_caps(["NET_RAW"]) %}
 {% do c1.remove_security_opt("no-new-privileges") %}
 
+{# Wake/shutdown commands can use ssh, which refuses to run when its user has no passwd entry. #}
+{% set passwd = "\n".join([
+  "root:x:0:0:root:/root:/bin/sh",
+  "upsnap:x:%d:%d:upsnap:/home/upsnap:/sbin/nologin"|format(values.run_as.user, values.run_as.group),
+]) %}
+{% do c1.configs.add("passwd", passwd, "/etc/passwd") %}
+
 {% do c1.healthcheck.set_test("curl", {"port": values.network.web_port.port_number, "path": "/api/health"}) %}
 {% do c1.environment.add_env("UPSNAP_HTTP_LISTEN", ":%d"|format(values.network.web_port.port_number)) %}
 {% do c1.environment.add_user_envs(values.upsnap.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}
 
-{% do c1.add_storage("/app/pb_data",values.storage.data) %}
+{% do c1.add_storage("/app/pb_data", values.storage.data) %}
 {% do perm_container.add_or_skip_action("data", values.storage.data, perms_config) %}
 
 {% for store in values.storage.additional_storage %}
