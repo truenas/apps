@@ -7,15 +7,15 @@
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
 {% do c1.healthcheck.set_custom_test(["CMD", "/usr/local/bin/dell-multi-fan-controller", "--healthcheck"]) %}
 
+{% for device in values.dell_fan_controller.devices %}
+  {% do c1.devices.add_device(device.host_device, device.container_device) %}
+{% endfor %}
+
 {% do c1.environment.add_env("CONFIG_PATH", "%s/servers.json"|format(values.consts.config_dir_path)) %}
 {% do c1.environment.add_env("WEB_UI_BIND", "0.0.0.0:%d"|format(values.network.web_port.port_number)) %}
 {% do c1.environment.add_user_envs(values.dell_fan_controller.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}
-
-{% for device in values.dell_fan_controller.get("devices", []) %}
-  {% do c1.devices.add_device(device.host_device, device.container_device) %}
-{% endfor %}
 
 {% do c1.add_storage(values.consts.config_dir_path, values.storage.config) %}
 {% do perm_container.add_or_skip_action("config", values.storage.config, perms_config) %}
