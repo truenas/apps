@@ -40,6 +40,9 @@
 {% do server_container.add_storage(values.consts.base_path, values.storage.data) %}
 {% do perm_container.add_or_skip_action("data", values.storage.data, perms_config) %}
 
+{% do server_container.add_storage("/cache", values.storage.cache) %}
+{% do perm_container.add_or_skip_action("cache", values.storage.cache, perms_config) %}
+
 {% for store in values.storage.additional_storage %}
   {% do server_container.add_storage(store.mount_path, store) %}
   {% do perm_container.add_or_skip_action(store.mount_path, store, perms_config) %}
@@ -50,7 +53,8 @@
 {% do server_container.add_port(values.network.microservices_metrics_port) %}
 
 {% do server_container.environment.add_env("NODE_ENV", "production") %}
-{% do server_container.environment.add_env("IMMICH_LOG_LEVEL", values.immich.log_level) %}
+{% do server_container.environment.add_env("IMMICH_CONFIG_LOGGING_ENABLED", true) %}
+{% do server_container.environment.add_env("IMMICH_CONFIG_LOGGING_LEVEL", values.immich.log_level) %}
 {% do server_container.environment.add_env("IMMICH_PORT", values.network.web_port.port_number) %}
 {% do server_container.environment.add_env("IMMICH_API_METRICS_PORT", values.network.api_metrics_port.port_number) %}
 {% do server_container.environment.add_env("IMMICH_MICROSERVICES_METRICS_PORT", values.network.microservices_metrics_port.port_number) %}
@@ -85,8 +89,10 @@
   {% do ml_container.x.add_storage(values.consts.ml_cache_path, ml_cache_config) %}
   {% do perm_container.add_or_skip_action("ml-cache", ml_cache_config, perms_config) %}
 
-  {% do server_container.environment.add_env("IMMICH_MACHINE_LEARNING_ENABLED", "true") %}
-  {% do server_container.environment.add_env("IMMICH_MACHINE_LEARNING_URL", "http://%s:%d"|format(values.consts.ml_container_name, values.consts.ml_port)) %}
+  {% do server_container.environment.add_env("IMMICH_CONFIG_MACHINE_LEARNING_ENABLED", true) %}
+  {# Our container always comes first, extra servers are fallbacks (Immich splits the value on commas) #}
+  {% set ml_urls = ["http://%s:%d"|format(values.consts.ml_container_name, values.consts.ml_port)] + values.immich.additional_ml_urls %}
+  {% do server_container.environment.add_env("IMMICH_CONFIG_MACHINE_LEARNING_URLS", ml_urls|join(",")) %}
 {% endif %}
 
 {% if perm_container.has_actions() %}

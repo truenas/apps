@@ -2,6 +2,9 @@
 
 [AIStor™](https://min.io) delivers unmatched enterprise performance, scale, agility and economics for AI data, agentic computing, and analytics.
 
+**Notice:** MinIO AIStor Free carries strict non-commercial, non-production, and capacity limits.
+Please review the [MinIO AIStor Free Tier License Agreement](https://www.min.io/legal/aistor-free-agreement) before installing.
+
 **Users who migrate from MinIO, will need to make sure that at least the User and Group Configuration and Storage Configuration match the previous MinIO configuration.**
 Network, Resources and other sections can be changed later.
 

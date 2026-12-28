@@ -61,11 +61,30 @@
 {% do perm_container.add_or_skip_action("backup", values.storage.backup, perms_config) %}
 {% do perm_container.add_or_skip_action("uploads", values.storage.uploads, perms_config) %}
 
+{% if values.sparkyfitness.enable_garmin %}
+  {% set garmin = tpl.add_container(values.consts.garmin_container_name, "garmin_image") %}
+  {% do garmin.add_network(sparky_net) %}
+  {% do garmin.set_user(values.run_as.user, values.run_as.group) %}
+  {% do garmin.healthcheck.set_test("curl", {"port": values.consts.garmin_port}) %}
+  {% do garmin.environment.add_env("GARMIN_SERVICE_PORT", values.consts.garmin_port) %}
+  {% do garmin.environment.add_env("GARMIN_SERVICE_IS_CN", values.sparkyfitness.garmin_china_region) %}
+  {# Only written when mock data is enabled in the app; the image owns it as daemon #}
+  {% set mock_data = {"type": "temporary", "volume_config": {"volume_name": "garmin-mock-data"}} %}
+  {% do garmin.add_storage("/app/mock_data", mock_data) %}
+  {% do perm_container.add_or_skip_action("garmin-mock-data", mock_data, perms_config) %}
+
+  {% do server.environment.add_env("GARMIN_MICROSERVICE_URL", "http://%s:%d"|format(values.consts.garmin_container_name, values.consts.garmin_port)) %}
+  {% do server.depends.add_dependency(values.consts.garmin_container_name, "service_healthy") %}
+{% endif %}
+
 {% if perm_container.has_actions() %}
   {% do perm_container.activate() %}
   {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% do server.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% do frontend.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% if values.sparkyfitness.enable_garmin %}
+    {% do garmin.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% endif %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
