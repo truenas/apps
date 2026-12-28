@@ -1,37 +1,15 @@
 # upbrr
 
-upbrr is an open-source, self-hosted application for preparing, reviewing, and submitting releases to private trackers.
+[upbrr](https://github.com/autobrr/upbrr) is a self-hosted application for preparing, reviewing, and submitting releases to private trackers.
 
-**Features**
+<!-- x-readme:warnings:start -->
 
-Metadata lookup and release-name preparation.<br>
-Tracker selection and duplicate checking.<br>
-Screenshot generation and image hosting.<br>
-Tracker-specific descriptions and upload previews.<br>
-Torrent-client integration.<br>
-Web UI and CLI workflows.
+**!!! WARNING !!!**
 
-**Storage**
+This application can be granted additional elevated permissions beyond standard containerization protections, depending on the configuration. Use at your own risk.
 
-**/config:** Persistent application configuration and SQLite database.<br>
-**/data:** Media and torrent files used during release preparation.
+The following additional privileges may be enabled from installing this application:
 
-Additional storage mounts can be configured through the TrueNAS application installation form.
+• Host Networking
 
-**Networking**
-
-upbrr listens internally on TCP port 7480. The TrueNAS host port is configurable during installation.
-
-**Permissions**
-
-By default, the application runs as the TrueNAS apps user and group (UID/GID 568).
-
-The configured user must have appropriate permissions to access the mounted storage.
-
-**Documentation**
-
-https://upbrr.com/docs/getting-started/installation/
-
-**Source**
-
-https://github.com/autobrr/upbrr
+<!-- x-readme:warnings:end -->
