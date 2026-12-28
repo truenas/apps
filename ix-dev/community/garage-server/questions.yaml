@@ -42,23 +42,6 @@ questions:
           schema:
             type: boolean
             default: false
-        - variable: keep_snapshots
-          label: Backups to Keep
-          description: How many uploaded backups (snapshots) to keep.
-          schema:
-            type: int
-            default: 7
-            min: 1
-            max: 100
-            required: true
-        - variable: max_upload_mb
-          label: Max Upload Size (MB)
-          description: Largest accepted backup ZIP.
-          schema:
-            type: int
-            default: 1024
-            min: 1
-            required: true
         - variable: additional_envs
           label: Additional Environment Variables
           schema:
@@ -136,7 +119,7 @@ questions:
                 label: Port Number
                 schema:
                   type: int
-                  default: 30693
+                  default: 30705
                   min: 1
                   max: 65535
                   required: true
@@ -259,7 +242,7 @@ questions:
       attrs:
         - variable: data
           label: Data Storage
-          description: Stores the database, uploaded backups, sync data, receipts and photos (mounted at /data).
+          description: Stores the database, uploaded backups, sync data, receipts and photos.
           schema:
             type: dict
             attrs:
@@ -337,20 +320,65 @@ questions:
           label: Enable Import Folder
           description: |
             Watch an existing folder that already receives garage-backup.zip (Nextcloud, Syncthing, ...).</br>
-            It is mounted read-only at /import and new backups are picked up within a minute.
+            It is mounted read-only and new backups are picked up within a minute.
           schema:
             type: boolean
             default: false
-        - variable: import_folder
-          label: Import Folder
+        - variable: import
+          label: Import Storage
+          description: The folder that receives garage-backup.zip.
           schema:
             type: dict
             show_if: [["enable_import", "=", true]]
             attrs:
+              - variable: type
+                label: Type
+                description: |
+                  ixVolume: Is dataset created automatically by the system.</br>
+                  Host Path: Is a path that already exists on the system.
+                schema:
+                  type: string
+                  required: true
+                  default: "ix_volume"
+                  enum:
+                    - value: "host_path"
+                      description: Host Path (Path that already exists on the system)
+                    - value: "ix_volume"
+                      description: ixVolume (Dataset created automatically by the system)
+              - variable: ix_volume_config
+                label: ixVolume Configuration
+                description: The configuration for the ixVolume dataset.
+                schema:
+                  type: dict
+                  show_if: [["type", "=", "ix_volume"]]
+                  $ref:
+                    - "normalize/ix_volume"
+                  attrs:
+                    - variable: acl_enable
+                      label: Enable ACL
+                      description: Enable ACL for the storage.
+                      schema:
+                        type: boolean
+                        default: false
+                    - variable: dataset_name
+                      label: Dataset Name
+                      description: The name of the dataset to use for storage.
+                      schema:
+                        type: string
+                        required: true
+                        hidden: true
+                        default: "import"
+                    - variable: acl_entries
+                      label: ACL Configuration
+                      schema:
+                        type: dict
+                        show_if: [["acl_enable", "=", true]]
+                        attrs: []
               - variable: host_path_config
                 label: Host Path Configuration
                 schema:
                   type: dict
+                  show_if: [["type", "=", "host_path"]]
                   attrs:
                     - variable: acl_enable
                       label: Enable ACL
@@ -368,7 +396,7 @@ questions:
                           - "normalize/acl"
                     - variable: path
                       label: Host Path
-                      description: The folder that receives garage-backup.zip. The app user needs read access.
+                      description: The host path to use for storage.
                       schema:
                         type: hostpath
                         show_if: [["acl_enable", "=", false]]
