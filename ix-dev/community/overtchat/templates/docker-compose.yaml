@@ -3,24 +3,20 @@
 {% set c1 = tpl.add_container(values.consts.overtchat_container_name, "image") %}
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
-{% set base_url = values.overtchat.base_url.rstrip("/") %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
 {% do c1.healthcheck.set_test("node", {"port": values.network.web_port.port_number, "path": "/api/ping"}) %}
-{# Reaches Ollama and other model servers published on the TrueNAS host #}
 {% do c1.add_extra_host("host.docker.internal", "host-gateway") %}
 
 {% do c1.environment.add_env("PORT", values.network.web_port.port_number) %}
-{% do c1.environment.add_env("BETTER_AUTH_URL", base_url) %}
+{% do c1.environment.add_env("BETTER_AUTH_URL", values.overtchat.base_url.rstrip("/")) %}
 {% do c1.environment.add_env("BETTER_AUTH_SECRET", values.overtchat.secret_key) %}
-{% do c1.environment.add_env("HOST_CONNECTOR_URL", base_url) %}
+{% do c1.environment.add_env("HOST_CONNECTOR_URL", values.overtchat.base_url.rstrip("/")) %}
 {% do c1.environment.add_env("DATABASE_URL", "%s/chat.db" | format(values.consts.data_path)) %}
 {% do c1.environment.add_env("NPM_CONFIG_CACHE", values.consts.npm_cache_path) %}
 {# This app has no bundled search or speech containers #}
 {% do c1.environment.add_env("OVERTCHAT_INSTALLED_CAPABILITIES", "") %}
-{# TrueNAS delivers updates, so the in-app update notice is off #}
 {% do c1.environment.add_env("DISABLE_UPDATE_CHECK", true) %}
-
 {% do c1.environment.add_user_envs(values.overtchat.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}
@@ -43,7 +39,7 @@
   {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
-{% do tpl.notes.add_info("On the first start, open the logs of the overtchat container and copy the one-time setup code. The Web UI asks for it when you create the first account.") %}
 {% do tpl.portals.add(values.network.web_port) %}
+{% do tpl.notes.declare_risk("host_network") %}
 
 {{ tpl.render() | tojson }}
