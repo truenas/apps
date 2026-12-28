@@ -28,6 +28,13 @@ def test_add_portal_with_host_ips(render, c1):
     ]
 
 
+@pytest.mark.parametrize("port", [None, {}])
+def test_add_portal_with_missing_port(render, c1, port):
+    render.portals.add(port, {"port": 8080})
+    output = render.render()
+    assert output["x-portals"] == []
+
+
 def test_add_duplicate_portal(render):
     port = {"bind_mode": "published", "port_number": 8080, "host_ips": ["1.2.3.4", "5.6.7.8"]}
     render.portals.add(port)

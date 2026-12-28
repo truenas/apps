@@ -14,8 +14,10 @@ class Portals:
         self._render_instance = render_instance
         self._portals: set[Portal] = set()
 
-    def add(self, port: Mapping[str, Any], config: Mapping[str, Any] | None = None):
+    def add(self, port: Mapping[str, Any] | None, config: Mapping[str, Any] | None = None):
         portal_config: dict[str, Any] = copy.deepcopy(dict(config or {}))
+        # The port is missing from the values when its question is hidden (eg with host network)
+        port = port or {}
         # If its not published, portal does not make sense
         if port.get("bind_mode", "") != "published":
             return
