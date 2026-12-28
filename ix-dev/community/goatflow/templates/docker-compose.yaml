@@ -4,6 +4,7 @@
 
 {% set c1 = tpl.add_container(values.consts.goatflow_container_name, "image") %}
 {% set runner = tpl.add_container(values.consts.runner_container_name, "image") %}
+
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
@@ -24,12 +25,11 @@
 {% set redis = tpl.deps.redis(values.consts.redis_container_name, "redis_image", redis_config, perm_container) %}
 {% do redis.container.add_network(goatflow_net) %}
 
-{% set base_url = values.goatflow.base_url.rstrip("/") %}
-
 {% set containers = [c1, runner] %}
 {% for c in containers %}
   {% do c.add_network(goatflow_net) %}
   {% do c.set_user(values.run_as.user, values.run_as.group) %}
+  {% do c.set_grace_period(45) %}
   {% do c.depends.add_dependency(values.consts.mariadb_container_name, "service_healthy") %}
   {% do c.depends.add_dependency(values.consts.redis_container_name, "service_healthy") %}
 
@@ -45,24 +45,24 @@
   {% do c.environment.add_env("GOATFLOW_VALKEY_PASSWORD", values.goatflow.redis_password) %}
   {% do c.environment.add_env("GOATFLOW_SECURE_KEY", values.goatflow.secure_key) %}
   {% do c.environment.add_env("GOATFLOW_APP_TIMEZONE", values.TZ) %}
-  {% do c.environment.add_env("HOME", "/app/tmp") %}
-  {% do c.environment.add_env("XDG_CACHE_HOME", "/app/tmp/.cache") %}
+  {% do c.environment.add_env("HOME", values.consts.tmp_dir) %}
+  {% do c.environment.add_env("XDG_CACHE_HOME", "%s/.cache"|format(values.consts.tmp_dir)) %}
+  {% do c.environment.add_env("STORAGE_PATH", values.consts.storage_dir) %}
   {% do c.environment.add_user_envs(values.goatflow.additional_envs) %}
 
-  {% do c.add_storage("/app/tmp", {"type": "tmpfs", "tmpfs_config": {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "0700", "size": 256}}) %}
-  {% do c.add_storage("/app/config/plugins", values.storage.plugins) %}
+  {% do c.add_storage(values.consts.tmp_dir, {"type": "tmpfs", "tmpfs_config": {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "0700", "size": 256, "exec": true}}) %}
+  {% do c.add_storage(values.consts.storage_dir, values.storage.data) %}
 {% endfor %}
 
 {% do c1.healthcheck.set_test("curl", {"port": values.network.web_port.port_number, "path": "/health"}) %}
 {% do c1.environment.add_env("APP_PORT", values.network.web_port.port_number) %}
-{% do c1.environment.add_env("BASE_URL", base_url) %}
-{% do c1.environment.add_env("GOATFLOW_AUTH_SESSION_SECURE", base_url.startswith("https://")) %}
+{% do c1.environment.add_env("BASE_URL", values.goatflow.base_url.rstrip("/")) %}
+{% do c1.environment.add_env("GOATFLOW_AUTH_SESSION_SECURE", values.goatflow.base_url.startswith("https://")) %}
 {% do c1.environment.add_env("GOATFLOW_ADMIN_PASSWORD", values.goatflow.admin_password) %}
 {% do c1.environment.add_env("JWT_SECRET", values.goatflow.jwt_secret) %}
-{% do c1.environment.add_env("STORAGE_PATH", "/app/storage") %}
 {% do c1.add_port(values.network.web_port) %}
-{% do c1.add_storage("/app/storage", values.storage.data) %}
 {% do c1.add_storage("/app/config/.versions", {"type": "tmpfs", "tmpfs_config": {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "0700", "size": 64}}) %}
+{% do c1.add_storage("/app/config/plugins", values.storage.plugins) %}
 
 {% do runner.set_command(["./goats", "-mode", "runner"]) %}
 {% do runner.depends.add_dependency(values.consts.goatflow_container_name, "service_healthy") %}
@@ -85,6 +85,5 @@
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
-{% do tpl.notes.set_body(values.consts.notes_body) %}
 
 {{ tpl.render() | tojson }}
