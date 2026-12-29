@@ -13,16 +13,6 @@ groups:
     description: Configure Resources for Klavidor Server
 
 questions:
-  - variable: TZ
-    group: Klavidor Server Configuration
-    label: Timezone
-    schema:
-      type: string
-      default: Etc/UTC
-      required: true
-      $ref:
-        - definitions/timezone
-
   - variable: klavidor
     label: ""
     group: Klavidor Server Configuration
@@ -35,35 +25,33 @@ questions:
             The address the apps, the browser extension and the web vault open.</br>
             Format is: https://sub.domain.tld:port</br>
             HTTPS is required: put a reverse proxy with a valid certificate in front.</br>
-            Changing it later signs every device out.
+            Changing it later signs every device out and stops existing passkeys and security keys from working.
           schema:
             type: uri
             required: true
-        - variable: signups_allowed
-          label: Allow Sign-ups
-          description: |
-            Let anyone who can reach the server create an account.</br>
-            Without it, the admin invites people.
-          schema:
-            type: boolean
-            default: false
-        - variable: ip_header
-          label: Client IP Header
-          description: |
-            The header your reverse proxy sends the client's address in.</br>
-            Example: X-Forwarded-For
-          schema:
-            type: string
-            default: ""
         - variable: trusted_proxies
           label: Trusted Proxies
           description: |
-            The proxy addresses or networks this header is accepted from, separated by commas.</br>
-            Example: 172.16.0.0/12
+            IP addresses or CIDR networks of the reverse proxies in front of the server.</br>
+            Without them, all clients behind a proxy share one rate limit.
+          schema:
+            type: list
+            default: []
+            items:
+              - variable: trusted_proxy
+                label: Trusted Proxy
+                schema:
+                  type: string
+                  required: true
+        - variable: ip_header
+          label: Client IP Header
+          description: |
+            The header the trusted proxies send the client's address in.</br>
+            Ignored when there are no trusted proxies.
           schema:
             type: string
-            default: ""
-            show_if: [["ip_header", "!=", ""]]
+            default: X-Forwarded-For
+            required: true
         - variable: additional_envs
           label: Additional Environment Variables
           schema:
@@ -166,6 +154,7 @@ questions:
           description: The docker networks to join
           schema:
             type: list
+            show_if: [["host_network", "=", false]]
             default: []
             items:
               - variable: network
@@ -249,6 +238,13 @@ questions:
                                         schema:
                                           type: int
                                           "null": true
+        - variable: host_network
+          label: Host Network
+          description: |
+            Bind to the host network. It's recommended to keep this disabled.
+          schema:
+            type: boolean
+            default: false
   - variable: storage
     label: ""
     group: Storage Configuration
@@ -256,8 +252,7 @@ questions:
       type: dict
       attrs:
         - variable: data
-          label: Klavidor Server Data Storage
-          description: The path to store Klavidor Server Data.
+          label: Data Storage
           schema:
             type: dict
             attrs:
@@ -548,5 +543,5 @@ questions:
                 description: Memory limit for Klavidor Server.
                 schema:
                   type: int
-                  default: 1024
+                  default: 4096
                   required: true
