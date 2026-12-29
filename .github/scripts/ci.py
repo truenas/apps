@@ -37,6 +37,7 @@ CHANGE_PLATFORM_FOR_IMAGES = [
     "ghcr.io/andiwirz/scanvento/api",
     "ghcr.io/euro-office/documentserver",
     "ghcr.io/karakeep-app/karakeep-chrome",
+    "ghcr.io/librechat-ai/librechat",
     "ghcr.io/lostb1t/remux",
     "ghcr.io/stalwartlabs/stalwart",
     "ghcr.io/valkey-io/valkey",
