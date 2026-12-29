@@ -10,12 +10,8 @@
 
 {% set tmp_config = {"type": "temporary", "volume_config": {"volume_name": "tmp-gramps"}} %}
 
-{% set redis_config = {
-  "password": values.gramps.redis_password,
-  "volume": {"type": "temporary", "volume_config": {"volume_name": "redis-data"}},
-} %}
-{% set redis = tpl.deps.redis(values.consts.redis_container_name, "redis_image", redis_config, perm_container) %}
-{% do redis.container.add_network(gramps_net) %}
+{% set redis = tpl.deps.redis(values.consts.redis_container_name, values.redis, perm_container) %}
+{% do redis.add_network(gramps_net) %}
 
 {% do web.healthcheck.set_test("tcp", {"port": values.consts.internal_web_port}) %}
 {% do celery.depends.add_dependency(values.consts.web_container_name, "service_healthy") %}
@@ -67,7 +63,7 @@
 
 {% if perm_container.has_actions() %}
   {% do perm_container.activate() %}
-  {% do redis.container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do redis.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
