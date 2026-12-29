@@ -5,13 +5,28 @@ if TYPE_CHECKING:
     from .render import Render
 
 from .container import Container
+from .depends import Depends
 from .error import RenderError
+from .literals import DependCondition
 
 
 def require_keys(dep: str, config: Mapping[str, Any], keys: Sequence[str]):
     for key in keys:
         if key not in config:
             raise RenderError(f"Expected [{key}] to be set for {dep}")
+
+
+class UpgradeDepends(Depends):
+    """The upgrade container runs before the dependency, so it waits for everything the dependency waits for"""
+
+    def __init__(self, render_instance: "Render", upgrade_container: Container):
+        super().__init__(render_instance)
+        self._upgrade_container = upgrade_container
+        super().add_dependency(upgrade_container.name(), "service_completed_successfully")
+
+    def add_dependency(self, name: str, condition: DependCondition):
+        super().add_dependency(name, condition)
+        self._upgrade_container.depends.add_dependency(name, condition)
 
 
 class DepContainer(Container):

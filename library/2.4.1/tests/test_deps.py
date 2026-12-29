@@ -21,6 +21,10 @@ def mock_values():
                 "repository": "ixsystems/postgres-upgrade",
                 "tag": "1.0.0",
             },
+            "mongo_upgrade_image": {
+                "repository": "ghcr.io/truenas/containers/mongo-upgrade",
+                "tag": "1.0.0",
+            },
         },
     }
 
@@ -58,7 +62,6 @@ def test_add_dep_missing_config(render, dep, config, match):
     [
         ("redis", "redis_image", "valkey/valkey", {"password": "pass"}, True),
         ("mariadb", "mariadb_image", "mariadb", {"user": "user", "password": "pass", "database": "db"}, True),
-        ("mongodb", "mongo_image", "mongo", {"user": "user", "password": "pass", "database": "db"}, True),
         ("meilisearch", "meilisearch_image", "getmeili/meilisearch", {"master_key": "key"}, True),
         ("elasticsearch", "elastic_search_image", "elasticsearch", {"password": "pass", "node_name": "node"}, True),
         ("solr", "solr_image", "solr", {"core": "core"}, True),
@@ -1185,7 +1188,7 @@ def test_postgres_healthcheck_binary(mock_values, repo, tag, binary):
 def test_add_mongodb(mock_values):
     mock_values["images"]["mongodb_image"] = {
         "repository": "mongo",
-        "tag": "latest",
+        "tag": "9.0.9",
     }
     render = Render(mock_values)
     c1 = render.add_container("test_container", "test_image")
@@ -1219,7 +1222,7 @@ def test_add_mongodb(mock_values):
     assert "devices" not in output["services"]["mongodb_container"]
     assert "reservations" not in output["services"]["mongodb_container"]["deploy"]["resources"]
     assert output["services"]["mongodb_container"]["stop_grace_period"] == "60s"
-    assert output["services"]["mongodb_container"]["image"] == "mongo:latest"
+    assert output["services"]["mongodb_container"]["image"] == "mongo:9.0.9"
     assert output["services"]["mongodb_container"]["user"] == "568:568"
     assert output["services"]["mongodb_container"]["deploy"]["resources"]["limits"]["cpus"] == "2.0"
     assert output["services"]["mongodb_container"]["deploy"]["resources"]["limits"]["memory"] == "4096M"
@@ -1261,8 +1264,87 @@ def test_add_mongodb(mock_values):
         "MONGO_INITDB_DATABASE": "test_database",
     }
     assert output["services"]["mongodb_container"]["depends_on"] == {
-        "perms_container": {"condition": "service_completed_successfully"}
+        "perms_container": {"condition": "service_completed_successfully"},
+        "mongodb_container_upgrade": {"condition": "service_completed_successfully"},
     }
+
+
+def _mongodb_config():
+    return {
+        "image_selector": "mongodb_image",
+        "user": "test_user",
+        "password": "test_password",
+        "database": "test_database",
+        "data": _volume(),
+    }
+
+
+@pytest.mark.parametrize("key", ["image_selector", "user", "password", "database", "data"])
+def test_add_mongodb_missing_config(render, key):
+    config = _mongodb_config()
+    config.pop(key)
+    perms_container = render.deps.perms("perms_container")
+    with pytest.raises(RenderError, match=rf"Expected \[{key}\] to be set for mongodb"):
+        render.deps.mongodb("mongodb_container", config, perms_container)
+
+
+def test_mongodb_with_upgrade_container(mock_values):
+    mock_values["run_as"] = {"user": 1000, "group": 1001}
+    mock_values["images"]["mongodb_image"] = {"repository": "mongo", "tag": "9.0.9"}
+    render = Render(mock_values)
+    c1 = render.add_container("test_container", "test_image")
+    c1.healthcheck.disable()
+    perms_container = render.deps.perms("test_perms_container")
+    mongo = render.deps.mongodb("mongodb_container", _mongodb_config(), perms_container)
+    perms_container.activate()
+    mongo.depends.add_dependency("test_perms_container", "service_completed_successfully")
+    output = render.render()
+    mongo = output["services"]["mongodb_container"]
+    upg = output["services"]["mongodb_container_upgrade"]
+    assert mongo["user"] == upg["user"] == "1000:1001"
+    assert mongo["volumes"] == upg["volumes"]
+    assert upg["environment"]["TARGET_VERSION"] == "9"
+    assert "MONGO_INITDB_ROOT_PASSWORD" not in upg["environment"]
+    assert upg["depends_on"] == {"test_perms_container": {"condition": "service_completed_successfully"}}
+    assert upg["restart"] == "on-failure:1"
+    assert upg["healthcheck"] == {"disable": True}
+    assert upg["network_mode"] == "none"
+    assert upg["image"] == "ghcr.io/truenas/containers/mongo-upgrade:1.0.0"
+    assert upg["entrypoint"] == ["/bin/bash", "-c", "/upgrade.sh"]
+
+
+@pytest.mark.parametrize(
+    "tag, expected",
+    [
+        ("7.0.50", "7"),
+        ("8.3.18-noble", "8"),
+        ("9.0.9@sha256:798193aa1672bb8afd04afd2d1cca5db88e9f2f4a269215e984fbb9ecebcdee5", "9"),
+    ],
+)
+def test_mongodb_target_version(mock_values, tag, expected):
+    mock_values["images"]["mongodb_image"] = {"repository": "mongo", "tag": tag}
+    render = Render(mock_values)
+    c1 = render.add_container("test_container", "test_image")
+    c1.healthcheck.disable()
+    render.deps.mongodb("mongodb_container", _mongodb_config(), render.deps.perms("test_perms_container"))
+    output = render.render()
+    assert output["services"]["mongodb_container_upgrade"]["environment"]["TARGET_VERSION"] == expected
+
+
+@pytest.mark.parametrize(
+    "tag, match",
+    [
+        ("latest", r"Could not determine major version from tag \[latest\] for mongodb"),
+        ("9", r"Could not determine major version from tag \[9\] for mongodb"),
+        ("9.0.9rc1", r"Could not determine major version from tag \[9.0.9rc1\] for mongodb"),
+        ("10.0.1", r"MongoDB version \[10\] is not supported"),
+    ],
+)
+def test_mongodb_invalid_target_version(mock_values, tag, match):
+    mock_values["images"]["mongodb_image"] = {"repository": "mongo", "tag": tag}
+    render = Render(mock_values)
+    with pytest.raises(RenderError, match=match):
+        render.deps.mongodb("mongodb_container", _mongodb_config(), render.deps.perms("test_perms_container"))
 
 
 def test_add_meilisearch(mock_values):

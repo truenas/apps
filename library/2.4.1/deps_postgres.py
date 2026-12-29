@@ -8,11 +8,10 @@ if TYPE_CHECKING:
 
 
 from .container import Container
-from .depends import Depends
-from .deps_container import DepContainer, require_keys
+from .deps_container import DepContainer, UpgradeDepends, require_keys
 from .deps_perms import PermsContainer
 from .error import RenderError
-from .literals import DependCondition, PostgresUrlVariant
+from .literals import PostgresUrlVariant
 from .validations import valid_port_or_raise
 
 
@@ -117,19 +116,6 @@ def get_major_version(variant: str, tag: str):
     return oper(tag)
 
 
-class PostgresDepends(Depends):
-    """The upgrade container runs before postgres, so it waits for everything postgres waits for"""
-
-    def __init__(self, render_instance: "Render", upgrade_container: Container):
-        super().__init__(render_instance)
-        self._upgrade_container = upgrade_container
-        super().add_dependency(upgrade_container.name(), "service_completed_successfully")
-
-    def add_dependency(self, name: str, condition: DependCondition):
-        super().add_dependency(name, condition)
-        self._upgrade_container.depends.add_dependency(name, condition)
-
-
 class PostgresContainer(DepContainer):
     def __init__(self, render_instance: "Render", name: str, config: PostgresConfig, perms_instance: PermsContainer):
         require_keys("postgres", config, ("image_selector", "user", "password", "database", "data"))
@@ -185,7 +171,7 @@ class PostgresContainer(DepContainer):
             upg.setup_as_helper(profile="medium")
             upg.environment.add_env("TARGET_VERSION", target_major_version)
 
-            self.depends = PostgresDepends(self._render_instance, upg)
+            self.depends = UpgradeDepends(self._render_instance, upg)
 
         for container in containers:
             # TODO: We can now use 568:568 (or any user/group).
