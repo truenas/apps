@@ -9,8 +9,8 @@
 
 {% do c1.environment.add_env("LLAMBLE_BIND", "0.0.0.0:%d" | format(values.network.web_port.port_number)) %}
 {% do c1.environment.add_env("LLAMBLE_DATA", values.consts.data_path) %}
-{% do c1.environment.add_env("LLAMBLE_HTTPS_HOST_PORT", values.network.https_port.port_number) %}
-{# Voice clients are told to connect to these exact ports, so the container and host ports must match #}
+{# Upstream always listens on the internal HTTPS port, this is only the port shown in the router steps #}
+{% do c1.environment.add_env("LLAMBLE_HTTPS_HOST_PORT", values.consts.internal_https_port if values.network.host_network else values.network.https_port.port_number) %}
 {% do c1.environment.add_env("LLAMBLE_VOICE_TCP_PORT", values.network.voice_port.port_number) %}
 {% do c1.environment.add_env("LLAMBLE_VOICE_UDP_PORT", values.network.voice_port.port_number) %}
 {% do c1.environment.add_user_envs(values.llamble.additional_envs) %}
@@ -34,6 +34,6 @@
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
-{% do tpl.notes.set_body(values.consts.notes_body) %}
+{% do tpl.notes.declare_risk("host_network") %}
 
 {{ tpl.render() | tojson }}
