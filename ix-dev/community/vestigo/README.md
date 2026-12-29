@@ -11,5 +11,6 @@ This application can be granted additional elevated permissions beyond standard 
 The following additional privileges may be enabled from installing this application:
 
 • Host Networking
+• mDNS Announcements
 
 <!-- x-readme:warnings:end -->
