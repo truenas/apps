@@ -14,8 +14,7 @@
 {% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, pg_config, perm_container) %}
 {% do postgres.add_network(linkwarden_net) %}
 
-{% set meili_config = {"master_key": values.linkwarden.meilisearch_master_key, "data": values.storage.meili_data} %}
-{% set meilisearch = tpl.deps.meilisearch(values.consts.meilisearch_container_name, meili_config, perm_container) %}
+{% set meilisearch = tpl.deps.meilisearch(values.consts.meilisearch_container_name, values.meilisearch, perm_container) %}
 {% do meilisearch.add_network(linkwarden_net) %}
 
 {% do c.healthcheck.set_test("curl", {"port": values.network.web_port.port_number}) %}
@@ -26,7 +25,7 @@
 {% do c.environment.add_env("DATABASE_URL", postgres.get_url("postgresql")) %}
 {% do c.environment.add_env("NEXTAUTH_SECRET", values.linkwarden.nextauth_secret) %}
 {% do c.environment.add_env("NEXTAUTH_INTERNAL_URL", "http://localhost:%d/api/v1/auth"|format(values.network.web_port.port_number)) %}
-{% do c.environment.add_env("MEILI_MASTER_KEY", values.linkwarden.meilisearch_master_key) %}
+{% do c.environment.add_env("MEILI_MASTER_KEY", values.meilisearch.master_key) %}
 {% do c.environment.add_env("MEILI_HOST", meilisearch.get_url()) %}
 {% do c.environment.add_user_envs(values.linkwarden.additional_envs) %}
 
