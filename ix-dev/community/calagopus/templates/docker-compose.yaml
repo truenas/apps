@@ -31,21 +31,12 @@
 {% do init.configs.add("config.sh", config(values=values, cfg_path=wings_config_path, cfg=cfg.x,), "/setup/config.sh", "0755") %}
 {% do init.set_entrypoint(["/setup/config.sh"]) %}
 
-{% set pg_config = {
-  "user": values.consts.db_user,
-  "password": values.calagopus.db_password,
-  "database": values.consts.db_name,
-  "volume": values.storage.postgres_data,
-} %}
-{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, values.calagopus.postgres_image_selector, pg_config, perm_container) %}
-{% do postgres.container.add_network(calagopus_net) %}
+{% set pg_config = dict(values.postgres, user=values.consts.db_user, database=values.consts.db_name) %}
+{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, pg_config, perm_container) %}
+{% do postgres.add_network(calagopus_net) %}
 
-{% set redis_config = {
-  "password": values.calagopus.redis_password,
-  "volume": {"type": "temporary", "volume_config": {"volume_name": "redis-data"}},
-} %}
-{% set redis = tpl.deps.redis(values.consts.redis_container_name, "redis_image", redis_config, perm_container) %}
-{% do redis.container.add_network(calagopus_net) %}
+{% set redis = tpl.deps.redis(values.consts.redis_container_name, values.redis, perm_container) %}
+{% do redis.add_network(calagopus_net) %}
 
 {% do c1.set_user(0, 0) %}
 {% do c1.add_network(calagopus_net) %}
@@ -98,8 +89,8 @@
   {% do perm_container.activate() %}
   {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% do init.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do redis.container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do postgres.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do redis.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
