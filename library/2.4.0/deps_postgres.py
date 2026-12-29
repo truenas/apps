@@ -23,6 +23,7 @@ class PostgresConfig(TypedDict):
     database: str
     port: NotRequired[int]
     max_connections: NotRequired[int]
+    shm_size_mb: NotRequired[int]
     data: "IxStorage"
     additional_options: NotRequired[dict[str, str]]
 
@@ -161,7 +162,7 @@ class PostgresContainer(DepContainer):
             "PGDATA": f"{DATA_DIR}/{target_major_version}/docker",
         }
 
-        self.set_shm_size_mb(256)
+        self.set_shm_size_mb(config.get("shm_size_mb") or 256)
         self.set_command(opts)
         self.healthcheck.set_test(
             "postgres",

@@ -74,7 +74,6 @@ VAR_NAME_EXCEPTIONS = {
     "publicIpDnsProviderEntry",
     "jenkinsJavaOpt",
     "jenkinsOption",
-    "aspellDict",
     "trustedProxy",
     "extraParam",
 }

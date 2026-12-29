@@ -1,6 +1,6 @@
 {% set tpl = ix_lib.base.render.Render(values) %}
 
-{# {% if values.authentik.postgres_image_selector == "postgres_17_image" %}
+{# {% if values.postgres.image_selector == "postgres_17_image" %}
   {% do tpl.notes.add_deprecation("Postgres 17 is deprecated and will be removed in the near future. Please upgrade.") %}
 {% endif %} #}
 
@@ -13,14 +13,9 @@
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perm_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
-{% set pg_config = {
-  "user": values.consts.db_user,
-  "password": values.authentik.db_password,
-  "database": values.consts.db_name,
-  "volume": values.storage.postgres_data,
-} %}
-{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, values.authentik.postgres_image_selector, pg_config, perm_container) %}
-{% do postgres.container.add_network(authentik_net) %}
+{% set pg_config = dict(values.postgres, user=values.consts.db_user, database=values.consts.db_name) %}
+{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, pg_config, perm_container) %}
+{% do postgres.add_network(authentik_net) %}
 
 {% set containers = [server, worker] %}
 {% for c in containers %}
@@ -32,7 +27,7 @@
   {% do c.environment.add_env("AUTHENTIK_POSTGRESQL__PORT", 5432) %}
   {% do c.environment.add_env("AUTHENTIK_POSTGRESQL__NAME", values.consts.db_name) %}
   {% do c.environment.add_env("AUTHENTIK_POSTGRESQL__USER", values.consts.db_user) %}
-  {% do c.environment.add_env("AUTHENTIK_POSTGRESQL__PASSWORD", values.authentik.db_password) %}
+  {% do c.environment.add_env("AUTHENTIK_POSTGRESQL__PASSWORD", values.postgres.password) %}
   {% do c.environment.add_env("AUTHENTIK_SECRET_KEY", values.authentik.secret_key) %}
 
   {% do c.environment.add_env("AUTHENTIK_STORAGE__BACKEND", "file") %}
@@ -98,7 +93,7 @@
   {% for c in containers %}
     {% do c.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% endfor %}
-  {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do postgres.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.http_port, {"name": "HTTP"}) %}

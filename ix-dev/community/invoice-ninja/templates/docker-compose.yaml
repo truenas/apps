@@ -12,22 +12,12 @@
 {% set perms_config = {"uid": 999, "gid": 999, "mode": "check"} %}
 {% set app_url = values.invoice_ninja.app_url.rstrip("/") %}
 
-{% set mariadb_config = {
-  "user": values.consts.db_user,
-  "root_password": values.invoice_ninja.db_root_password,
-  "password": values.invoice_ninja.db_password,
-  "database": values.consts.db_name,
-  "volume": values.storage.mariadb_data,
-} %}
-{% set mariadb = tpl.deps.mariadb(values.consts.mariadb_container_name, "mariadb_image", mariadb_config, perm_container) %}
-{% do mariadb.container.add_network(invoice_ninja_net) %}
+{% set mariadb_config = dict(values.mariadb, user=values.consts.db_user, database=values.consts.db_name) %}
+{% set mariadb = tpl.deps.mariadb(values.consts.mariadb_container_name, mariadb_config, perm_container) %}
+{% do mariadb.add_network(invoice_ninja_net) %}
 
-{% set redis_config = {
-  "password": values.invoice_ninja.redis_password,
-  "volume": {"type": "temporary", "volume_config": {"volume_name": "redis-data"}},
-} %}
-{% set redis = tpl.deps.redis(values.consts.redis_container_name, "redis_image", redis_config, perm_container) %}
-{% do redis.container.add_network(invoice_ninja_net) %}
+{% set redis = tpl.deps.redis(values.consts.redis_container_name, values.redis, perm_container) %}
+{% do redis.add_network(invoice_ninja_net) %}
 
 {% set containers = [c1, worker, scheduler] %}
 {% for c in containers %}
@@ -49,7 +39,7 @@
   {% do c.environment.add_env("SESSION_DRIVER", "redis") %}
   {% do c.environment.add_env("QUEUE_CONNECTION", "redis") %}
   {% do c.environment.add_env("REDIS_HOST", values.consts.redis_container_name) %}
-  {% do c.environment.add_env("REDIS_PASSWORD", values.invoice_ninja.redis_password) %}
+  {% do c.environment.add_env("REDIS_PASSWORD", values.redis.password) %}
   {% do c.environment.add_env("REDIS_PORT", 6379) %}
   {% do c.environment.add_env("REDIS_USERNAME", "default") %}
   {% do c.environment.add_env("REDIS_DB", 0) %}
@@ -60,7 +50,7 @@
   {% do c.environment.add_env("DB_PORT", 3306) %}
   {% do c.environment.add_env("DB_DATABASE", values.consts.db_name) %}
   {% do c.environment.add_env("DB_USERNAME", values.consts.db_user) %}
-  {% do c.environment.add_env("DB_PASSWORD", values.invoice_ninja.db_password) %}
+  {% do c.environment.add_env("DB_PASSWORD", values.mariadb.password) %}
 
   {% do c.environment.add_env("APP_URL", app_url) %}
   {% do c.environment.add_env("APP_KEY", values.invoice_ninja.app_key) %}
@@ -101,8 +91,8 @@
   {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% do worker.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% do scheduler.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do redis.container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do mariadb.container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do redis.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do mariadb.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}

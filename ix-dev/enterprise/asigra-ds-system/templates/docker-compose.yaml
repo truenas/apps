@@ -12,22 +12,21 @@
   Therefore, we create a "dummy" database and let asigra to create its own database.
   Asigra will create a database named after the value in values.consts.db_name.
 #}
-{% set pg_conf = {
-  "user": values.consts.db_user,
-  "database": "dummy",
-  "password": values.asigra.db_password,
-  "volume": values.storage.postgres_data,
-  "additional_options": {
+{% set pg_conf = dict(
+  values.postgres,
+  image_selector="postgres_image",
+  user=values.consts.db_user,
+  database="dummy",
+  additional_options={
     "maintenance_work_mem": "%dMB" | format(values.resources.limits.memory),
     "shared_buffers": "%dMB" | format(values.resources.limits.memory),
-  }
-} %}
+  },
+) %}
 {% set perms_container = tpl.deps.perms(values.consts.perms_container_name) %}
-{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, "postgres_image", pg_conf, perms_container) %}
+{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, pg_conf, perms_container) %}
 
 {# Asigra needs the hostname to be set, even if the PGHOST is set and internal dns resolves to the container #}
-{% do postgres.container.set_hostname(values.consts.postgres_container_name) %}
-{% do postgres.container.set_shm_size_mb(values.asigra.postgres_shm_size) %}
+{% do postgres.set_hostname(values.consts.postgres_container_name) %}
 
 {# Create asigra containers #}
 {% set asigra_container_names = namespace(x=[]) %}
@@ -60,7 +59,7 @@
   {% do c.environment.add_env("PGHOST", values.consts.postgres_container_name) %}
   {% do c.environment.add_env("PGDATABASE", values.consts.db_name) %}
   {% do c.environment.add_env("PGUSER", values.consts.db_user) %}
-  {% do c.environment.add_env("PGPASSWORD", values.asigra.db_password) %}
+  {% do c.environment.add_env("PGPASSWORD", values.postgres.password) %}
   {% do c.environment.add_env("DATA", values.consts.data_path) %}
   {% do c.environment.add_env("DSSLANGUAGE", values.asigra.language) %}
   {% do c.environment.add_env("ADMINPASSWORD", values.asigra.admin_password) %}
@@ -102,7 +101,7 @@
 
 {% if perms_container.has_actions() %}
   {% do perms_container.activate() %}
-  {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do postgres.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.notes.set_body(values.consts.notes_body) %}
