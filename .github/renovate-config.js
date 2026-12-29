@@ -308,7 +308,7 @@ module.exports = {
     customVersioning(
       // 6.1.4.2
       "^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)$",
-      ["ghcr.io/justarchinet/archisteamfarm"],
+      ["ghcr.io/justarchinet/archisteamfarm", "ghcr.io/karamble/dcrpulse-tor"],
     ),
     customVersioning(
       // 0.1.4.2
