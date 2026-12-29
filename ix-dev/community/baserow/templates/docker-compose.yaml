@@ -1,6 +1,6 @@
 {% set tpl = ix_lib.base.render.Render(values) %}
 
-{# {% if values.baserow.postgres_image_selector == "postgres_17_image" %}
+{# {% if values.postgres.image_selector == "postgres_17_image" %}
   {% do tpl.notes.add_deprecation("Postgres 17 is deprecated and will be removed in the near future. Please upgrade.") %}
 {% endif %} #}
 
@@ -9,21 +9,12 @@
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% do c1.add_network(baserow_net) %}
 
-{% set pg_config = {
-  "user": values.consts.db_user,
-  "password": values.baserow.db_password,
-  "database": values.consts.db_name,
-  "volume": values.storage.postgres_data,
-} %}
-{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, values.baserow.postgres_image_selector, pg_config, perm_container) %}
-{% do postgres.container.add_network(baserow_net) %}
+{% set pg_config = dict(values.postgres, user=values.consts.db_user, database=values.consts.db_name) %}
+{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, pg_config, perm_container) %}
+{% do postgres.add_network(baserow_net) %}
 
-{% set redis_config = {
-  "password": values.baserow.redis_password,
-  "volume": {"type": "temporary", "volume_config": {"volume_name": "redis-data"}},
-} %}
-{% set redis = tpl.deps.redis(values.consts.redis_container_name, "redis_image", redis_config, perm_container) %}
-{% do redis.container.add_network(baserow_net) %}
+{% set redis = tpl.deps.redis(values.consts.redis_container_name, values.redis, perm_container) %}
+{% do redis.add_network(baserow_net) %}
 
 {% do c1.set_user(0,0) %}
 {% do c1.add_caps(["SETUID", "SETGID", "CHOWN", "FOWNER", "DAC_OVERRIDE", "KILL", "NET_BIND_SERVICE"]) %}
@@ -51,8 +42,8 @@
 
 {% if perm_container.has_actions() %}
   {% do perm_container.activate() %}
-  {% do redis.container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do redis.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do postgres.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
