@@ -7,14 +7,11 @@
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
 {# The image has no curl, wget or bash to ask the server with #}
 {% do c1.healthcheck.disable() %}
-{# The databases to read are often on this server #}
 {% do c1.add_extra_host("host.docker.internal", "host-gateway") %}
 
 {% do c1.environment.add_env("BIND_ADDR", "0.0.0.0:%d" | format(values.network.web_port.port_number)) %}
 {% do c1.environment.add_env("DATABASE_PATH", "%s/mijhar.db" | format(values.consts.data_path)) %}
-{% if values.mijascope.public_url %}
-  {% do c1.environment.add_env("PUBLIC_URL", values.mijascope.public_url.rstrip("/")) %}
-{% endif %}
+{% do c1.environment.add_env("PUBLIC_URL", values.mijascope.public_url) %}
 {% do c1.environment.add_user_envs(values.mijascope.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}
@@ -33,5 +30,7 @@
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
+
+{% do tpl.notes.declare_risk("host_network") %}
 
 {{ tpl.render() | tojson }}
