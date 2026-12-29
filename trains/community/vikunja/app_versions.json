@@ -1,13 +1,13 @@
 {
-    "2.0.104": {
+    "2.1.0": {
         "healthy": true,
         "supported": true,
         "healthy_error": null,
-        "location": "/__w/apps/apps/trains/community/vikunja/2.0.104",
-        "last_update": "2026-12-28 17:31:03",
+        "location": "/__w/apps/apps/trains/community/vikunja/2.1.0",
+        "last_update": "2026-12-29 16:28:55",
         "required_features": [],
-        "human_version": "2.9.1_2.0.104",
-        "version": "2.0.104",
+        "human_version": "2.9.1_2.1.0",
+        "version": "2.1.0",
         "app_metadata": {
             "annotations": {
                 "min_scale_version": "24.10.2.2"
@@ -26,8 +26,8 @@
             "keywords": [
                 "todo"
             ],
-            "lib_version": "2.3.25",
-            "lib_version_hash": "ac540fb0fb641fbabe7e02eb1910fc5881fc91d79ae47e2ab4ec32429483f40d",
+            "lib_version": "2.4.0",
+            "lib_version_hash": "8a278167a17213e1cbb4bcd9f9fffc4b976af0bdb1d6fc796ead0324a4484a40",
             "maintainers": [
                 {
                     "email": "dev@truenas.com",
@@ -77,13 +77,21 @@
             ],
             "title": "Vikunja",
             "train": "community",
-            "version": "2.0.104"
+            "version": "2.1.0"
         },
         "schema": {
             "groups": [
                 {
                     "name": "Vikunja Configuration",
                     "description": "Configure Vikunja"
+                },
+                {
+                    "name": "Postgres Configuration",
+                    "description": "Configure Postgres for Vikunja"
+                },
+                {
+                    "name": "Redis Configuration",
+                    "description": "Configure Redis for Vikunja"
                 },
                 {
                     "name": "User and Group Configuration",
@@ -115,22 +123,6 @@
                         "type": "dict",
                         "attrs": [
                             {
-                                "variable": "postgres_image_selector",
-                                "label": "Postgres Image (CAUTION)",
-                                "description": "If you are changing this after the postgres directory has been initialized,</br>\nSTOP! and make sure you have a backup of your data.</br>\nChanging this will trigger an one way database upgrade.</br>\nYou can only select newer versions of postgres.</br>\nSelecting an older version will refuse to start.</br>\nIf something goes wrong, you will have to restore from backup.\n",
-                                "schema": {
-                                    "type": "string",
-                                    "default": "postgres_18_image",
-                                    "required": true,
-                                    "enum": [
-                                        {
-                                            "value": "postgres_18_image",
-                                            "description": "Postgres 18"
-                                        }
-                                    ]
-                                }
-                            },
-                            {
                                 "variable": "url",
                                 "label": "URL",
                                 "description": "The URL that Vikunja will be accessible from.</br>\nExample: </br>\nhttp://server.ip:30107</br>\nhttps://Vikunja.example.com\n",
@@ -155,26 +147,6 @@
                                 "variable": "jwt_secret",
                                 "label": "JWT Secret",
                                 "description": "The JWT secret for Vikunja.",
-                                "schema": {
-                                    "type": "string",
-                                    "default": "",
-                                    "required": true,
-                                    "private": true
-                                }
-                            },
-                            {
-                                "variable": "db_password",
-                                "label": "Database Password",
-                                "schema": {
-                                    "type": "string",
-                                    "default": "",
-                                    "required": true,
-                                    "private": true
-                                }
-                            },
-                            {
-                                "variable": "redis_password",
-                                "label": "Redis Password",
                                 "schema": {
                                     "type": "string",
                                     "default": "",
@@ -214,6 +186,225 @@
                                             }
                                         }
                                     ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "variable": "postgres",
+                    "label": "",
+                    "group": "Postgres Configuration",
+                    "schema": {
+                        "type": "dict",
+                        "attrs": [
+                            {
+                                "variable": "image_selector",
+                                "label": "Image (CAUTION)",
+                                "description": "If you are changing this after the postgres directory has been initialized,</br>\nSTOP! and make sure you have a backup of your data.</br>\nChanging this will trigger an one way database upgrade.</br>\nYou can only select newer versions of postgres.</br>\nSelecting an older version will refuse to start.</br>\nIf something goes wrong, you will have to restore from backup.\n",
+                                "schema": {
+                                    "type": "string",
+                                    "default": "postgres_19_image",
+                                    "required": true,
+                                    "enum": [
+                                        {
+                                            "value": "postgres_18_image",
+                                            "description": "Postgres 18"
+                                        },
+                                        {
+                                            "value": "postgres_19_image",
+                                            "description": "Postgres 19"
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "variable": "password",
+                                "label": "Password",
+                                "schema": {
+                                    "type": "string",
+                                    "default": "",
+                                    "required": true,
+                                    "private": true
+                                }
+                            },
+                            {
+                                "variable": "data",
+                                "label": "Data Storage",
+                                "schema": {
+                                    "type": "dict",
+                                    "attrs": [
+                                        {
+                                            "variable": "type",
+                                            "label": "Type",
+                                            "description": "ixVolume: Is dataset created automatically by the system.</br>\nHost Path: Is a path that already exists on the system.\n",
+                                            "schema": {
+                                                "type": "string",
+                                                "required": true,
+                                                "default": "ix_volume",
+                                                "enum": [
+                                                    {
+                                                        "value": "host_path",
+                                                        "description": "Host Path (Path that already exists on the system)"
+                                                    },
+                                                    {
+                                                        "value": "ix_volume",
+                                                        "description": "ixVolume (Dataset created automatically by the system)"
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        {
+                                            "variable": "ix_volume_config",
+                                            "label": "ixVolume Configuration",
+                                            "description": "The configuration for the ixVolume dataset.",
+                                            "schema": {
+                                                "type": "dict",
+                                                "show_if": [
+                                                    [
+                                                        "type",
+                                                        "=",
+                                                        "ix_volume"
+                                                    ]
+                                                ],
+                                                "$ref": [
+                                                    "normalize/ix_volume"
+                                                ],
+                                                "attrs": [
+                                                    {
+                                                        "variable": "acl_enable",
+                                                        "label": "Enable ACL",
+                                                        "description": "Enable ACL for the storage.",
+                                                        "schema": {
+                                                            "type": "boolean",
+                                                            "default": false
+                                                        }
+                                                    },
+                                                    {
+                                                        "variable": "dataset_name",
+                                                        "label": "Dataset Name",
+                                                        "description": "The name of the dataset to use for storage.",
+                                                        "schema": {
+                                                            "type": "string",
+                                                            "required": true,
+                                                            "hidden": true,
+                                                            "default": "postgres_data"
+                                                        }
+                                                    },
+                                                    {
+                                                        "variable": "acl_entries",
+                                                        "label": "ACL Configuration",
+                                                        "schema": {
+                                                            "type": "dict",
+                                                            "show_if": [
+                                                                [
+                                                                    "acl_enable",
+                                                                    "=",
+                                                                    true
+                                                                ]
+                                                            ],
+                                                            "attrs": []
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        {
+                                            "variable": "host_path_config",
+                                            "label": "Host Path Configuration",
+                                            "schema": {
+                                                "type": "dict",
+                                                "show_if": [
+                                                    [
+                                                        "type",
+                                                        "=",
+                                                        "host_path"
+                                                    ]
+                                                ],
+                                                "attrs": [
+                                                    {
+                                                        "variable": "acl_enable",
+                                                        "label": "Enable ACL",
+                                                        "description": "Enable ACL for the storage.",
+                                                        "schema": {
+                                                            "type": "boolean",
+                                                            "default": false
+                                                        }
+                                                    },
+                                                    {
+                                                        "variable": "acl",
+                                                        "label": "ACL Configuration",
+                                                        "schema": {
+                                                            "type": "dict",
+                                                            "show_if": [
+                                                                [
+                                                                    "acl_enable",
+                                                                    "=",
+                                                                    true
+                                                                ]
+                                                            ],
+                                                            "attrs": [],
+                                                            "$ref": [
+                                                                "normalize/acl"
+                                                            ]
+                                                        }
+                                                    },
+                                                    {
+                                                        "variable": "path",
+                                                        "label": "Host Path",
+                                                        "description": "The host path to use for storage.",
+                                                        "schema": {
+                                                            "type": "hostpath",
+                                                            "show_if": [
+                                                                [
+                                                                    "acl_enable",
+                                                                    "=",
+                                                                    false
+                                                                ]
+                                                            ],
+                                                            "required": true
+                                                        }
+                                                    },
+                                                    {
+                                                        "variable": "auto_permissions",
+                                                        "label": "Automatic Permissions",
+                                                        "description": "Automatically set permissions for the host path.\nEnabling this, will check the top level directory,</br>\nIf it finds incorrect permissions, it will `chown` the\nhost path to the user and group required for the\npostgres container.\n",
+                                                        "schema": {
+                                                            "type": "boolean",
+                                                            "default": false,
+                                                            "show_if": [
+                                                                [
+                                                                    "acl_enable",
+                                                                    "=",
+                                                                    false
+                                                                ]
+                                                            ]
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "variable": "redis",
+                    "label": "",
+                    "group": "Redis Configuration",
+                    "schema": {
+                        "type": "dict",
+                        "attrs": [
+                            {
+                                "variable": "password",
+                                "label": "Password",
+                                "schema": {
+                                    "type": "string",
+                                    "default": "",
+                                    "required": true,
+                                    "private": true
                                 }
                             }
                         ]
@@ -633,166 +824,6 @@
                                 }
                             },
                             {
-                                "variable": "postgres_data",
-                                "label": "Vikunja Postgres Data Storage",
-                                "description": "The path to store Vikunja Postgres Data.",
-                                "schema": {
-                                    "type": "dict",
-                                    "attrs": [
-                                        {
-                                            "variable": "type",
-                                            "label": "Type",
-                                            "description": "ixVolume: Is dataset created automatically by the system.</br>\nHost Path: Is a path that already exists on the system.\n",
-                                            "schema": {
-                                                "type": "string",
-                                                "required": true,
-                                                "default": "ix_volume",
-                                                "enum": [
-                                                    {
-                                                        "value": "host_path",
-                                                        "description": "Host Path (Path that already exists on the system)"
-                                                    },
-                                                    {
-                                                        "value": "ix_volume",
-                                                        "description": "ixVolume (Dataset created automatically by the system)"
-                                                    }
-                                                ]
-                                            }
-                                        },
-                                        {
-                                            "variable": "ix_volume_config",
-                                            "label": "ixVolume Configuration",
-                                            "description": "The configuration for the ixVolume dataset.",
-                                            "schema": {
-                                                "type": "dict",
-                                                "show_if": [
-                                                    [
-                                                        "type",
-                                                        "=",
-                                                        "ix_volume"
-                                                    ]
-                                                ],
-                                                "$ref": [
-                                                    "normalize/ix_volume"
-                                                ],
-                                                "attrs": [
-                                                    {
-                                                        "variable": "acl_enable",
-                                                        "label": "Enable ACL",
-                                                        "description": "Enable ACL for the storage.",
-                                                        "schema": {
-                                                            "type": "boolean",
-                                                            "default": false
-                                                        }
-                                                    },
-                                                    {
-                                                        "variable": "dataset_name",
-                                                        "label": "Dataset Name",
-                                                        "description": "The name of the dataset to use for storage.",
-                                                        "schema": {
-                                                            "type": "string",
-                                                            "required": true,
-                                                            "hidden": true,
-                                                            "default": "postgres_data"
-                                                        }
-                                                    },
-                                                    {
-                                                        "variable": "acl_entries",
-                                                        "label": "ACL Configuration",
-                                                        "schema": {
-                                                            "type": "dict",
-                                                            "show_if": [
-                                                                [
-                                                                    "acl_enable",
-                                                                    "=",
-                                                                    true
-                                                                ]
-                                                            ],
-                                                            "attrs": []
-                                                        }
-                                                    }
-                                                ]
-                                            }
-                                        },
-                                        {
-                                            "variable": "host_path_config",
-                                            "label": "Host Path Configuration",
-                                            "schema": {
-                                                "type": "dict",
-                                                "show_if": [
-                                                    [
-                                                        "type",
-                                                        "=",
-                                                        "host_path"
-                                                    ]
-                                                ],
-                                                "attrs": [
-                                                    {
-                                                        "variable": "acl_enable",
-                                                        "label": "Enable ACL",
-                                                        "description": "Enable ACL for the storage.",
-                                                        "schema": {
-                                                            "type": "boolean",
-                                                            "default": false
-                                                        }
-                                                    },
-                                                    {
-                                                        "variable": "acl",
-                                                        "label": "ACL Configuration",
-                                                        "schema": {
-                                                            "type": "dict",
-                                                            "show_if": [
-                                                                [
-                                                                    "acl_enable",
-                                                                    "=",
-                                                                    true
-                                                                ]
-                                                            ],
-                                                            "attrs": [],
-                                                            "$ref": [
-                                                                "normalize/acl"
-                                                            ]
-                                                        }
-                                                    },
-                                                    {
-                                                        "variable": "path",
-                                                        "label": "Host Path",
-                                                        "description": "The host path to use for storage.",
-                                                        "schema": {
-                                                            "type": "hostpath",
-                                                            "show_if": [
-                                                                [
-                                                                    "acl_enable",
-                                                                    "=",
-                                                                    false
-                                                                ]
-                                                            ],
-                                                            "required": true
-                                                        }
-                                                    },
-                                                    {
-                                                        "variable": "auto_permissions",
-                                                        "label": "Automatic Permissions",
-                                                        "description": "Automatically set permissions for the host path.\nEnabling this, will check the top level directory,</br>\nIf it finds incorrect permissions, it will `chown` the\nhost path to the user and group required for the\npostgres container.\n",
-                                                        "schema": {
-                                                            "type": "boolean",
-                                                            "default": false,
-                                                            "show_if": [
-                                                                [
-                                                                    "acl_enable",
-                                                                    "=",
-                                                                    false
-                                                                ]
-                                                            ]
-                                                        }
-                                                    }
-                                                ]
-                                            }
-                                        }
-                                    ]
-                                }
-                            },
-                            {
                                 "variable": "additional_storage",
                                 "label": "Additional Storage",
                                 "schema": {
@@ -800,7 +831,7 @@
                                     "default": [],
                                     "items": [
                                         {
-                                            "variable": "storageEntry",
+                                            "variable": "storage_entry",
                                             "label": "Storage Entry",
                                             "schema": {
                                                 "type": "dict",
@@ -1202,8 +1233,8 @@
             "keywords": [
                 "todo"
             ],
-            "lib_version": "2.3.25",
-            "lib_version_hash": "ac540fb0fb641fbabe7e02eb1910fc5881fc91d79ae47e2ab4ec32429483f40d",
+            "lib_version": "2.4.0",
+            "lib_version_hash": "8a278167a17213e1cbb4bcd9f9fffc4b976af0bdb1d6fc796ead0324a4484a40",
             "maintainers": [
                 {
                     "email": "dev@truenas.com",
@@ -1253,7 +1284,7 @@
             ],
             "title": "Vikunja",
             "train": "community",
-            "version": "2.0.104"
+            "version": "2.1.0"
         }
     }
 }
