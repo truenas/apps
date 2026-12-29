@@ -1,6 +1,6 @@
 {% set tpl = ix_lib.base.render.Render(values) %}
 
-{# {% if values.piped.postgres_image_selector == "postgres_17_image" %}
+{# {% if values.postgres.image_selector == "postgres_17_image" %}
   {% do tpl.notes.add_deprecation("Postgres 17 is deprecated and will be removed in the near future. Please upgrade.") %}
 {% endif %} #}
 
@@ -19,9 +19,9 @@
 {% set perms_config = {"uid": values.consts.run_as_user, "gid": values.consts.run_as_group, "mode": "check"} %}
 
 {# Postgres #}
-{% set pg_config = {"user": values.consts.db_user, "password": values.piped.db_password, "database": values.consts.db_name, "volume": values.storage.postgres_data} %}
-{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, values.piped.postgres_image_selector, pg_config, perm_container) %}
-{% do postgres.container.add_network(piped_net) %}
+{% set pg_config = dict(values.postgres, user=values.consts.db_user, database=values.consts.db_name) %}
+{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, pg_config, perm_container) %}
+{% do postgres.add_network(piped_net) %}
 
 {# Frontend #}
 {% do frontend.set_user(101, 101) %}
@@ -51,7 +51,7 @@
 {% do backend.environment.add_env("HIBERNATE__CONNECTION__DRIVER_CLASS", "org.postgresql.Driver") %}
 {% do backend.environment.add_env("HIBERNATE__CONNECTION__URL", postgres.get_url("jdbc")) %}
 {% do backend.environment.add_env("HIBERNATE__CONNECTION__USERNAME", values.consts.db_user) %}
-{% do backend.environment.add_env("HIBERNATE__CONNECTION__PASSWORD", values.piped.db_password) %}
+{% do backend.environment.add_env("HIBERNATE__CONNECTION__PASSWORD", values.postgres.password) %}
 {% do backend.environment.add_env("PORT", values.network.backend_port.port_number) %}
 {% do backend.environment.add_env("API_URL", values.piped.backend_url) %}
 {% do backend.environment.add_env("FRONTEND_URL", values.piped.frontend_url) %}
@@ -66,7 +66,7 @@
 
 {% if perm_container.has_actions() %}
   {% do perm_container.activate() %}
-  {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do postgres.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.frontend_port) %}
