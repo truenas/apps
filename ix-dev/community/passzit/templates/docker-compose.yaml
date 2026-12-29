@@ -6,14 +6,9 @@
 {% set perms = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
-{% set pg_config = {
-  "user": values.consts.db_user,
-  "password": values.passzit.db_password,
-  "database": values.consts.db_name,
-  "volume": values.storage.postgres_data,
-} %}
-{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, values.passzit.postgres_image_selector, pg_config, perms) %}
-{% do postgres.container.add_network(passzit_net) %}
+{% set pg_config = dict(values.postgres, user=values.consts.db_user, database=values.consts.db_name) %}
+{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, pg_config, perms) %}
+{% do postgres.add_network(passzit_net) %}
 
 {% do c1.add_network(passzit_net) %}
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
@@ -37,7 +32,7 @@
 {% if perms.has_actions() %}
   {% do perms.activate() %}
   {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do postgres.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port, {"scheme": "https"}) %}
