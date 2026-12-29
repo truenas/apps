@@ -446,6 +446,33 @@ def test_add_postgres_default_max_connections(mock_values):
     ]
 
 
+@pytest.mark.parametrize("config, expected", [({}, "256M"), ({"shm_size_mb": 1024}, "1024M")])
+def test_add_postgres_shm_size(mock_values, config, expected):
+    mock_values["images"]["pg_image"] = {
+        "repository": "postgres",
+        "tag": "16.6-bookworm",
+    }
+    render = Render(mock_values)
+    c1 = render.add_container("test_container", "test_image")
+    c1.healthcheck.disable()
+    perms_container = render.deps.perms("perms_container")
+    render.deps.postgres(
+        "pg_container",
+        {
+            "image_selector": "pg_image",
+            "user": "test_user",
+            "password": "test_@password",
+            "database": "test_database",
+            "data": _volume(),
+            **config,
+        },
+        perms_container,
+    )
+    output = render.render()
+    assert output["services"]["pg_container"]["shm_size"] == expected
+    assert "shm_size" not in output["services"]["pg_container_upgrade"]
+
+
 def test_add_postgres_invalid_max_connections(mock_values):
     mock_values["images"]["pg_image"] = {
         "repository": "postgres",
