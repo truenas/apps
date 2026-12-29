@@ -15,6 +15,11 @@
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perms_config = {"uid": values.consts.run_as_user, "gid": values.consts.run_as_group, "mode": "check"} %}
 
+{# Only used between the containers. The dashboard updates the copy dcrdex stores when the user unlocks it. #}
+{% set dcrd_rpc_password = tpl.funcs.secure_string(32) %}
+{% set dcrwallet_rpc_password = tpl.funcs.secure_string(32) %}
+{% set dcrdex_rpc_password = tpl.funcs.secure_string(32) %}
+
 {% for c in containers %}
   {% do c.add_network(dcrpulse_net) %}
   {% do c.set_user(values.consts.run_as_user, values.consts.run_as_group) %}
@@ -37,8 +42,8 @@
 {% do dcrd.environment.add_env("DCRD_EXTRA_ARGS", "--txindex" if values.decred.txindex_enabled else "") %}
 {% do dcrd.environment.add_env("DCRD_P2P_PORT", values.network.p2p_port.port_number) %}
 {% do dcrd.set_command([
-  "--rpcuser=%s" | format(values.decred.rpc_user),
-  "--rpcpass=%s" | format(values.decred.rpc_password),
+  "--rpcuser=%s" | format(values.consts.rpc_user),
+  "--rpcpass=%s" | format(dcrd_rpc_password),
   "--rpclisten=0.0.0.0:%d" | format(values.consts.dcrd_rpc_port),
   "--rpccert=%s" | format(values.consts.dcrd_rpc_cert),
   "--rpckey=%s" | format(values.consts.dcrd_rpc_key),
@@ -50,10 +55,10 @@
 
 {% do dcrwallet.healthcheck.set_custom_test(["CMD", "healthcheck"]) %}
 {% do dcrwallet.depends.add_dependency(values.consts.dcrd_container_name, "service_healthy") %}
-{% do dcrwallet.environment.add_env("DCRWALLET_RPC_USER", values.decred.rpc_user) %}
-{% do dcrwallet.environment.add_env("DCRWALLET_RPC_PASS", values.decred.rpc_password) %}
-{% do dcrwallet.environment.add_env("DCRD_RPC_USER", values.decred.rpc_user) %}
-{% do dcrwallet.environment.add_env("DCRD_RPC_PASS", values.decred.rpc_password) %}
+{% do dcrwallet.environment.add_env("DCRWALLET_RPC_USER", values.consts.rpc_user) %}
+{% do dcrwallet.environment.add_env("DCRWALLET_RPC_PASS", dcrwallet_rpc_password) %}
+{% do dcrwallet.environment.add_env("DCRD_RPC_USER", values.consts.rpc_user) %}
+{% do dcrwallet.environment.add_env("DCRD_RPC_PASS", dcrd_rpc_password) %}
 {% do dcrwallet.environment.add_env("DCRD_RPC_HOST", values.consts.dcrd_container_name) %}
 {% do dcrwallet.add_storage(values.consts.dcrwallet_dir, values.storage.dcrwallet) %}
 {% do dcrwallet.add_storage(values.consts.dcrd_dir, dict(values.storage.dcrd, read_only=true)) %}
@@ -80,8 +85,8 @@
 {% do dcrdex.set_hostname(values.consts.dcrdex_container_name) %}
 {% do dcrdex.healthcheck.set_custom_test(["CMD", "healthcheck"]) %}
 {% do dcrdex.depends.add_dependency(values.consts.dcrwallet_container_name, "service_started") %}
-{% do dcrdex.environment.add_env("DCRDEX_RPC_USER", values.decred.rpc_user) %}
-{% do dcrdex.environment.add_env("DCRDEX_RPC_PASS", values.decred.rpc_password) %}
+{% do dcrdex.environment.add_env("DCRDEX_RPC_USER", values.consts.rpc_user) %}
+{% do dcrdex.environment.add_env("DCRDEX_RPC_PASS", dcrdex_rpc_password) %}
 {% do dcrdex.add_storage(values.consts.dcrdex_data_dir, values.storage.dcrdex) %}
 {% do dcrdex.add_storage(values.consts.dcrd_dir, dict(values.storage.dcrd, read_only=true)) %}
 {% do dcrdex.add_storage(values.consts.control_dir, dict(values.storage.control, read_only=true)) %}
@@ -102,14 +107,14 @@
 {% do dashboard.environment.add_env("TOR_CONTROL_PORT", values.consts.tor_control_port) %}
 {% do dashboard.environment.add_env("DCRD_RPC_HOST", values.consts.dcrd_container_name) %}
 {% do dashboard.environment.add_env("DCRD_RPC_PORT", values.consts.dcrd_rpc_port) %}
-{% do dashboard.environment.add_env("DCRD_RPC_USER", values.decred.rpc_user) %}
-{% do dashboard.environment.add_env("DCRD_RPC_PASS", values.decred.rpc_password) %}
+{% do dashboard.environment.add_env("DCRD_RPC_USER", values.consts.rpc_user) %}
+{% do dashboard.environment.add_env("DCRD_RPC_PASS", dcrd_rpc_password) %}
 {% do dashboard.environment.add_env("DCRD_RPC_CERT", values.consts.dcrd_rpc_cert) %}
 {% do dashboard.environment.add_env("DCRWALLET_RPC_HOST", values.consts.dcrwallet_container_name) %}
 {% do dashboard.environment.add_env("DCRWALLET_RPC_PORT", values.consts.dcrwallet_rpc_port) %}
 {% do dashboard.environment.add_env("DCRWALLET_GRPC_PORT", values.consts.dcrwallet_grpc_port) %}
-{% do dashboard.environment.add_env("DCRWALLET_RPC_USER", values.decred.rpc_user) %}
-{% do dashboard.environment.add_env("DCRWALLET_RPC_PASS", values.decred.rpc_password) %}
+{% do dashboard.environment.add_env("DCRWALLET_RPC_USER", values.consts.rpc_user) %}
+{% do dashboard.environment.add_env("DCRWALLET_RPC_PASS", dcrwallet_rpc_password) %}
 {% do dashboard.environment.add_env("DCRWALLET_RPC_CERT", values.consts.dcrd_rpc_cert) %}
 {% do dashboard.environment.add_env("DCRLND_HOST", values.consts.dcrlnd_container_name) %}
 {% do dashboard.environment.add_env("DCRLND_GRPC_PORT", values.consts.dcrlnd_grpc_port) %}
@@ -119,8 +124,8 @@
 {% do dashboard.environment.add_env("BRCLIENTD_DATA_DIR", values.consts.brclientd_dir) %}
 {% do dashboard.environment.add_env("DCRDEX_RPC_HOST", values.consts.dcrdex_container_name) %}
 {% do dashboard.environment.add_env("DCRDEX_RPC_PORT", values.consts.dcrdex_rpc_port) %}
-{% do dashboard.environment.add_env("DCRDEX_RPC_USER", values.decred.rpc_user) %}
-{% do dashboard.environment.add_env("DCRDEX_RPC_PASS", values.decred.rpc_password) %}
+{% do dashboard.environment.add_env("DCRDEX_RPC_USER", values.consts.rpc_user) %}
+{% do dashboard.environment.add_env("DCRDEX_RPC_PASS", dcrdex_rpc_password) %}
 {% do dashboard.environment.add_env("DCRDEX_WS_PORT", values.consts.dcrdex_ws_port) %}
 {% do dashboard.environment.add_user_envs(values.decred.additional_envs) %}
 {% do dashboard.add_port(values.network.web_port) %}
