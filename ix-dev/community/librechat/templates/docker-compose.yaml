@@ -14,8 +14,7 @@
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {# Meilisearch #}
-{% set meili_config = {"master_key": values.librechat.meilisearch_master_key, "data": values.storage.meili_data} %}
-{% set meilisearch = tpl.deps.meilisearch(values.consts.meilisearch_container_name, meili_config, perm_container) %}
+{% set meilisearch = tpl.deps.meilisearch(values.consts.meilisearch_container_name, values.meilisearch, perm_container) %}
 {% do meilisearch.add_network(librechat_net) %}
 
 {# Postgres #}
@@ -24,12 +23,7 @@
 {% do postgres.add_network(librechat_net) %}
 
 {# MongoDB #}
-{% set mongo_config = {
-  "user": values.consts.db_user,
-  "password": values.librechat.mongo_db_password,
-  "database": values.consts.db_name,
-  "data": values.storage.mongodb_data,
-} %}
+{% set mongo_config = dict(values.mongodb, user=values.consts.db_user, database=values.consts.db_name) %}
 {% set mongo = tpl.deps.mongodb(values.consts.mongo_container_name, mongo_config, perm_container) %}
 {% do mongo.add_network(librechat_net) %}
 
@@ -43,7 +37,7 @@
 {% do c1.environment.add_env("PORT", values.network.web_port.port_number) %}
 {% do c1.environment.add_env("SEARCH", true) %}
 {% do c1.environment.add_env("MEILI_HOST", meilisearch.get_url()) %}
-{% do c1.environment.add_env("MEILI_MASTER_KEY", values.librechat.meilisearch_master_key) %}
+{% do c1.environment.add_env("MEILI_MASTER_KEY", values.meilisearch.master_key) %}
 {% do c1.environment.add_env("JWT_SECRET", values.librechat.jwt_secret) %}
 {% do c1.environment.add_env("JWT_REFRESH_SECRET", values.librechat.jwt_refresh_secret) %}
 {% do c1.environment.add_env("MONGO_URI", mongo.get_url("mongodb")) %}
