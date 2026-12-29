@@ -1,0 +1,31 @@
+#!/usr/bin/python3
+
+import os
+import sys
+
+import yaml
+
+
+def migrate(values):
+    values["postgres"] = {
+        "image_selector": values["cloudreve"].pop("postgres_image_selector"),
+        "password": values["cloudreve"].pop("db_password"),
+        "data": values["storage"].pop("postgres_data"),
+    }
+    values["redis"] = {"password": values["cloudreve"].pop("redis_password")}
+    values["meilisearch"] = {
+        "enabled": values["cloudreve"].pop("enable_fts"),
+        # Not set when the search was never enabled
+        "master_key": values["cloudreve"].pop("meilisearch_master_key", ""),
+        "data": values["storage"].pop("meili_data"),
+    }
+    return values
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        exit(1)
+
+    if os.path.exists(sys.argv[1]):
+        with open(sys.argv[1]) as f:
+            print(yaml.dump(migrate(yaml.safe_load(f.read()))))
