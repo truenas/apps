@@ -337,20 +337,22 @@ module.exports = {
       ["ghcr.io/sysadminsmedia/homebox"],
     ),
     customVersioning(
-      // 17-3.5
-      "^18-(?<major>\\d+)\\.(?<minor>\\d+)$",
+      // 18-3.6
+      // The pg major is captured as "compatibility", so a pg18 pin only ever updates to another pg18 tag
+      "^(?<compatibility>18|19)-(?<major>\\d+)\\.(?<minor>\\d+)$",
       ["postgis/postgis"],
     ),
     customVersioning(
       // 0.8.1-pg18-trixie
       // The pg major (and the distro suffix) is captured as "compatibility",
       // so a pg17 pin only ever updates to another pg17 tag of the same variant
-      "^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<compatibility>pg(?:16|17|18)(?:-\\w+)?)$",
+      "^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<compatibility>pg(?:16|17|18|19)(?:-\\w+)?)$",
       ["pgvector/pgvector"],
     ),
     customVersioning(
       // 18-vectorchord0.3.0
-      "^18-vectorchord(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+      // The pg major is captured as "compatibility", so a pg18 pin only ever updates to another pg18 tag
+      "^(?<compatibility>18|19)-vectorchord(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
       ["ghcr.io/immich-app/postgres"],
     ),
     customVersioning(
