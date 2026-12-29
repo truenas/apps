@@ -14,14 +14,9 @@
 {% set agents_worker = tpl.add_container(values.consts.agents_worker_container_name, "worker_image") %}
 {% set nats_server = tpl.add_container(values.consts.nats_server_container_name, "nats_server_image") %}
 
-{% set pg_config = {
-  "user": values.consts.db_user,
-  "password": values.openuem.postgres_password,
-  "database": values.consts.db_name,
-  "volume": values.storage.postgres_data,
-} %}
-{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, values.openuem.postgres_image_selector, pg_config, perm_container) %}
-{% do postgres.container.add_network(openuem_net) %}
+{% set pg_config = dict(values.postgres, user=values.consts.db_user, database=values.consts.db_name) %}
+{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, pg_config, perm_container) %}
+{% do postgres.add_network(openuem_net) %}
 
 {# Temporary Certificate Volumes #}
 {% set nats_config_vol = {"type": "temporary", "volume_config": {"volume_name": "nats_config"}} %}
@@ -218,7 +213,7 @@
   {% do notification_worker.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% do cert_manager_worker.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% do agents_worker.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do postgres.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port, {"host": console_host, "scheme": "https"}) %}
