@@ -15,19 +15,13 @@
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {# Meilisearch #}
-{% set meili_config = {"master_key": values.cellarion.meilisearch_master_key, "volume": values.storage.meili_data} %}
-{% set meilisearch = tpl.deps.meilisearch(values.consts.meilisearch_container_name, "meilisearch_image", meili_config, perm_container) %}
-{% do meilisearch.container.add_network(cellarion_net) %}
+{% set meilisearch = tpl.deps.meilisearch(values.consts.meilisearch_container_name, values.meilisearch, perm_container) %}
+{% do meilisearch.add_network(cellarion_net) %}
 
 {# MongoDB #}
-{% set mongo_config = {
-  "user": values.consts.db_user,
-  "password": values.cellarion.mongo_db_password,
-  "database": values.consts.db_name,
-  "volume": values.storage.mongodb_data,
-} %}
-{% set mongo = tpl.deps.mongodb(values.consts.mongo_container_name, "mongo_image", mongo_config, perm_container) %}
-{% do mongo.container.add_network(cellarion_net) %}
+{% set mongo_config = dict(values.mongodb, user=values.consts.db_user, database=values.consts.db_name) %}
+{% set mongo = tpl.deps.mongodb(values.consts.mongo_container_name, mongo_config, perm_container) %}
+{% do mongo.add_network(cellarion_net) %}
 
 {% do rembg.set_user(values.run_as.user, values.run_as.group) %}
 {% do rembg.healthcheck.set_test("curl", {"port": values.consts.internal_rembg_port, "path": "/health"}) %}
@@ -46,7 +40,7 @@
 {% do backend.environment.add_env("PORT", values.consts.internal_backend_port) %}
 {% do backend.environment.add_env("MONGO_URI", mongo.get_url("mongodb")) %}
 {% do backend.environment.add_env("MEILI_URL", meilisearch.get_url()) %}
-{% do backend.environment.add_env("MEILI_MASTER_KEY", values.cellarion.meilisearch_master_key) %}
+{% do backend.environment.add_env("MEILI_MASTER_KEY", values.meilisearch.master_key) %}
 {% do backend.environment.add_env("REMBG_URL", "http://%s:%d"|format(values.consts.rembg_container_name, values.consts.internal_rembg_port)) %}
 {% do backend.environment.add_env("JWT_SECRET", values.cellarion.jwt_secret) %}
 {% do backend.environment.add_env("FRONTEND_URL", values.cellarion.frontend_url) %}
@@ -66,8 +60,8 @@
 {% if perm_container.has_actions() %}
   {% do perm_container.activate() %}
   {% do backend.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do mongo.container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do meilisearch.container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do mongo.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do meilisearch.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
