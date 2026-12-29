@@ -8,22 +8,14 @@
 {% set perms_config = {"uid": values.consts.run_as_user, "gid": values.consts.run_as_group, "mode": "check"} %}
 
 {# Postgis #}
-{% set pg_config = {
-  "user": values.consts.db_user,
-  "password": values.dawarich.db_password,
-  "database": values.consts.db_name,
-  "volume": values.storage.postgres_data,
-} %}
-{% set postgis = tpl.deps.postgres(values.consts.postgis_container_name, values.dawarich.postgres_image_selector, pg_config, perm_container) %}
-{% do postgis.container.add_network(dawarich_net) %}
+{% set pg_config = dict(values.postgres, user=values.consts.db_user, database=values.consts.db_name) %}
+{% set postgis = tpl.deps.postgres(values.consts.postgis_container_name, pg_config, perm_container) %}
+{% do postgis.add_network(dawarich_net) %}
 
 {# Redis #}
-{% set redis_config = {
-  "password": values.dawarich.redis_password,
-  "volume": tpl.funcs.temp_config("redis_data"),
-} %}
-{% set redis = tpl.deps.redis(values.consts.redis_container_name, "redis_image", redis_config, perm_container) %}
-{% do redis.container.add_network(dawarich_net) %}
+{% set redis_config = dict(values.redis, data=tpl.funcs.temp_config("redis_data")) %}
+{% set redis = tpl.deps.redis(values.consts.redis_container_name, redis_config, perm_container) %}
+{% do redis.add_network(dawarich_net) %}
 
 {% set application_hosts = (["127.0.0.1"] + values.dawarich.application_hosts)|unique|list %}
 
@@ -47,7 +39,7 @@
 {% do app.environment.add_env("REDIS_URL", redis.get_url("redis")) %}
 {% do app.environment.add_env("DATABASE_HOST", values.consts.postgis_container_name) %}
 {% do app.environment.add_env("DATABASE_USERNAME", values.consts.db_user) %}
-{% do app.environment.add_env("DATABASE_PASSWORD", values.dawarich.db_password) %}
+{% do app.environment.add_env("DATABASE_PASSWORD", values.postgres.password) %}
 {% do app.environment.add_env("DATABASE_NAME", values.consts.db_name) %}
 {% do app.environment.add_env("DATABASE_PORT", 5432) %}
 {% do app.environment.add_env("SECRET_KEY_BASE", values.dawarich.secret_key_base) %}
@@ -69,8 +61,8 @@
 
 {% if perm_container.has_actions() %}
   {% do perm_container.activate() %}
-  {% do postgis.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do redis.container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do postgis.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do redis.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
