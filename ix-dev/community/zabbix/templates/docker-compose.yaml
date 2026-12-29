@@ -9,14 +9,9 @@
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perms_config = {"uid": values.consts.run_as_user, "gid": values.consts.run_as_group, "mode": "check"} %}
 
-{% set pg_config = {
-  "user": values.consts.db_user,
-  "password": values.zabbix.db_password,
-  "database": values.consts.db_name,
-  "volume": values.storage.postgres_data,
-} %}
-{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, values.zabbix.postgres_image_selector, pg_config, perm_container) %}
-{% do postgres.container.add_network(zabbix_net) %}
+{% set pg_config = dict(values.postgres, user=values.consts.db_user, database=values.consts.db_name) %}
+{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, pg_config, perm_container) %}
+{% do postgres.add_network(zabbix_net) %}
 
 {% set containers = [server, web] %}
 {% for c in containers + [web_service] %}
@@ -29,7 +24,7 @@
   {% do c.environment.add_env("DB_SERVER_HOST", values.consts.postgres_container_name) %}
   {% do c.environment.add_env("DB_SERVER_PORT", postgres.get_port()) %}
   {% do c.environment.add_env("POSTGRES_USER", values.consts.db_user) %}
-  {% do c.environment.add_env("POSTGRES_PASSWORD", values.zabbix.db_password) %}
+  {% do c.environment.add_env("POSTGRES_PASSWORD", values.postgres.password) %}
   {% do c.environment.add_env("POSTGRES_DB", values.consts.db_name) %}
 
   {% do c.set_user(values.consts.run_as_user, values.consts.run_as_group) %}
@@ -71,7 +66,7 @@
   {% for c in containers %}
     {% do c.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% endfor %}
-  {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do postgres.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
