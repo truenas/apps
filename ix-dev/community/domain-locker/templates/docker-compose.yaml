@@ -8,14 +8,9 @@
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {# Postgres #}
-{% set pg_config = {
-  "user": values.consts.db_user,
-  "password": values.domain_locker.db_password,
-  "database": values.consts.db_name,
-  "volume": values.storage.postgres_data,
-} %}
-{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, values.domain_locker.postgres_image_selector, pg_config, perm_container) %}
-{% do postgres.container.add_network(dl_net) %}
+{% set pg_config = dict(values.postgres, user=values.consts.db_user, database=values.consts.db_name) %}
+{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, pg_config, perm_container) %}
+{% do postgres.add_network(dl_net) %}
 
 {% do c1.add_network(dl_net) %}
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
@@ -28,7 +23,7 @@
 {% do c1.environment.add_env("DL_PG_PORT", postgres.get_port()) %}
 {% do c1.environment.add_env("DL_PG_NAME", values.consts.db_name) %}
 {% do c1.environment.add_env("DL_PG_USER", values.consts.db_user) %}
-{% do c1.environment.add_env("DL_PG_PASSWORD", values.domain_locker.db_password) %}
+{% do c1.environment.add_env("DL_PG_PASSWORD", values.postgres.password) %}
 {% do c1.environment.add_user_envs(values.domain_locker.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}
@@ -56,7 +51,7 @@
 {% if perm_container.has_actions() %}
   {% do perm_container.activate() %}
   {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do postgres.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
