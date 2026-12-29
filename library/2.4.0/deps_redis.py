@@ -5,6 +5,7 @@ if TYPE_CHECKING:
     from .render import Render
     from .storage import IxStorage
 
+from .deps_container import DepContainer, require_keys
 from .deps_perms import PermsContainer
 from .error import RenderError
 from .literals import RedisUrlVariant
@@ -12,48 +13,35 @@ from .validations import valid_port_or_raise, valid_redis_password_or_raise
 
 
 class RedisConfig(TypedDict):
+    image_selector: NotRequired[str]
     password: str
     port: NotRequired[int]
-    volume: "IxStorage"
+    # Defaults to a temporary volume
+    data: NotRequired["IxStorage"]
 
 
 SUPPORTED_REPOS = ["valkey/valkey", "ghcr.io/valkey-io/valkey"]
 
 
-class RedisContainer:
-    def __init__(
-        self,
-        render_instance: "Render",
-        name: str,
-        image: str,
-        config: RedisConfig,
-        perms_instance: PermsContainer,
-    ):
-        self._render_instance = render_instance
-        self._name = name
+class RedisContainer(DepContainer):
+    def __init__(self, render_instance: "Render", name: str, config: RedisConfig, perms_instance: PermsContainer):
+        require_keys("redis", config, ("password",))
+        valid_redis_password_or_raise(config["password"])
+        image = config.get("image_selector") or "redis_image"
+        super().__init__(render_instance, "redis", name, image, SUPPORTED_REPOS)
         self._config = config
 
-        for key in ("password", "volume"):
-            if key not in config:
-                raise RenderError(f"Expected [{key}] to be set for redis")
-
-        valid_redis_password_or_raise(config["password"])
-
         port = valid_port_or_raise(self.get_port())
-        self._get_repo(image)
+        data: IxStorage = config.get("data") or {
+            "type": "temporary",
+            "volume_config": {"volume_name": "redis-data"},
+        }
 
-        user, group = 568, 568
-        run_as = self._render_instance.values.get("run_as")
-        if run_as:
-            user = run_as["user"] or user  # Avoids running as root
-            group = run_as["group"] or group  # Avoids running as root
-        c = self._render_instance.add_container(name, image)
-        c.set_user(user, group)
-        c.remove_devices()
-        c.set_grace_period(60)
-        c.healthcheck.set_test("redis", {"port": port, "password": config["password"]})
+        user, group = self._get_run_as()
+        self.set_user(user, group)
+        self.healthcheck.set_test("redis", {"port": port, "password": config["password"]})
 
-        c.environment.add_env("REDIS_PASSWORD", config["password"])
+        self.environment.add_env("REDIS_PASSWORD", config["password"])
         # The config goes to the server on stdin, so the password is in no process arguments.
         # The image's entrypoint (tini) keeps its arguments, which every user on the host can read.
         # The image's entrypoint execs a command that is not an option as is.
@@ -63,29 +51,12 @@ class RedisContainer:
             "requirepass '$REDIS_PASSWORD'",
         ]
         server_config = "\n".join(config_lines)
-        c.set_command(["sh", "-c", f"exec valkey-server - <<EOF\n{server_config}\nEOF"])
+        self.set_command(["sh", "-c", f"exec valkey-server - <<EOF\n{server_config}\nEOF"])
 
-        c.add_storage("/data", config["volume"])
+        self.add_storage("/data", data)
         perms_instance.add_or_skip_action(
-            f"{self._name}_redis_data",
-            config["volume"],
-            {"uid": user, "gid": group, "mode": "check"},
+            f"{self._name}_redis_data", data, {"uid": user, "gid": group, "mode": "check"}
         )
-
-        # Store container for further configuration
-        # For example: c.depends.add_dependency("other_container", "service_started")
-        self._container = c
-
-    def _get_repo(self, image):
-        images = self._render_instance.values["images"]
-        if image not in images:
-            raise RenderError(f"Image [{image}] not found in values. Available images: [{', '.join(images.keys())}]")
-        repo = images[image].get("repository")
-        if not repo:
-            raise RenderError("Could not determine repo")
-        if repo not in SUPPORTED_REPOS:
-            raise RenderError(f"Unsupported repo [{repo}] for redis. Supported repos: {', '.join(SUPPORTED_REPOS)}")
-        return repo
 
     def get_port(self):
         return self._config.get("port") or 6379
@@ -112,7 +83,3 @@ class RedisContainer:
         if variant not in urls:
             raise RenderError(f"Expected [variant] to be one of [{', '.join(urls.keys())}], got [{variant}]")
         return urls[variant]
-
-    @property
-    def container(self):
-        return self._container

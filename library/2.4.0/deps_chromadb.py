@@ -5,73 +5,39 @@ if TYPE_CHECKING:
     from .storage import IxStorage
 
 
+from .deps_container import DepContainer, require_keys
 from .deps_perms import PermsContainer
-from .error import RenderError
 
 
 class ChromaConfig(TypedDict):
+    image_selector: NotRequired[str]
     port: NotRequired[int]
-    volume: "IxStorage"
+    data: "IxStorage"
 
 
 SUPPORTED_REPOS = ["ghcr.io/chroma-core/chroma"]
+DATA_DIR = "/data"
 
 
-class ChromaContainer:
-    def __init__(
-        self, render_instance: "Render", name: str, image: str, config: ChromaConfig, perms_instance: PermsContainer
-    ):
-        self._render_instance = render_instance
-        self._name = name
+class ChromaContainer(DepContainer):
+    def __init__(self, render_instance: "Render", name: str, config: ChromaConfig, perms_instance: PermsContainer):
+        require_keys("chromadb", config, ("data",))
+        image = config.get("image_selector") or "chromadb_image"
+        super().__init__(render_instance, "chromadb", name, image, SUPPORTED_REPOS)
         self._config = config
-        self._data_dir = "/data"
 
-        for key in ("volume",):
-            if key not in config:
-                raise RenderError(f"Expected [{key}] to be set for chromadb")
+        user, group = self._get_run_as()
+        self.set_user(user, group)
+        self.healthcheck.set_test("http", {"port": self.get_port(), "path": "/api/v2/healthcheck"})
+        self.add_storage(DATA_DIR, config["data"])
 
-        c = self._render_instance.add_container(name, image)
-
-        user, group = 568, 568
-        run_as = self._render_instance.values.get("run_as")
-        if run_as:
-            user = run_as["user"] or user  # Avoids running as root
-            group = run_as["group"] or group  # Avoids running as root
-
-        c.set_user(user, group)
-        c.healthcheck.set_test("http", {"port": self.get_port(), "path": "/api/v2/healthcheck"})
-        c.remove_devices()
-        c.set_grace_period(60)
-        c.add_storage(self._data_dir, config["volume"])
-
-        c.environment.add_env("CHROMA_PERSIST_PATH", self._data_dir)
-        c.environment.add_env("CHROMA_LISTEN_ADDRESS", "0.0.0.0")
-        c.environment.add_env("CHROMA_PORT", self.get_port())
+        self.environment.add_env("CHROMA_PERSIST_PATH", DATA_DIR)
+        self.environment.add_env("CHROMA_LISTEN_ADDRESS", "0.0.0.0")
+        self.environment.add_env("CHROMA_PORT", self.get_port())
 
         perms_instance.add_or_skip_action(
-            f"{self._name}_chromadb_data", config["volume"], {"uid": user, "gid": group, "mode": "check"}
+            f"{self._name}_chromadb_data", config["data"], {"uid": user, "gid": group, "mode": "check"}
         )
-
-        self._get_repo(image)
-
-        # Store container for further configuration
-        # For example: c.depends.add_dependency("other_container", "service_started")
-        self._container = c
-
-    @property
-    def container(self):
-        return self._container
-
-    def _get_repo(self, image):
-        images = self._render_instance.values["images"]
-        if image not in images:
-            raise RenderError(f"Image [{image}] not found in values. Available images: [{', '.join(images.keys())}]")
-        repo = images[image].get("repository")
-        if not repo:
-            raise RenderError("Could not determine repo")
-        if repo not in SUPPORTED_REPOS:
-            raise RenderError(f"Unsupported repo [{repo}] for chromadb. Supported repos: {', '.join(SUPPORTED_REPOS)}")
-        return repo
 
     def get_port(self):
         return self._config.get("port") or 8000

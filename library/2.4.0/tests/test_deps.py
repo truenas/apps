@@ -33,21 +33,15 @@ def _volume():
     "dep, config, match",
     [
         pytest.param(
-            "postgres",
-            {"user": "test_user", "password": "test_password", "database": "test_database"},
-            r"Expected \[volume\] to be set for postgres",
-            id="add_postgres_missing_config",
-        ),
-        pytest.param(
             "redis",
-            {"password": "test_password"},
-            r"Expected \[volume\] to be set for redis",
+            {"data": _volume()},
+            r"Expected \[password\] to be set for redis",
             id="add_redis_missing_config",
         ),
         pytest.param(
             "mariadb",
             {"user": "test_user", "password": "test_password", "database": "test_database"},
-            r"Expected \[volume\] to be set for mariadb",
+            r"Expected \[data\] to be set for mariadb",
             id="add_mariadb_missing_config",
         ),
     ],
@@ -55,7 +49,44 @@ def _volume():
 def test_add_dep_missing_config(render, dep, config, match):
     perms_container = render.deps.perms("perms_container")
     with pytest.raises(RenderError, match=match):
-        getattr(render.deps, dep)(f"{dep}_container", "test_image", config, perms_container)
+        getattr(render.deps, dep)(f"{dep}_container", config, perms_container)
+
+
+# image is the key in values.images the dependency uses when image_selector is not set
+@pytest.mark.parametrize(
+    "dep, image, repo, config, takes_perms",
+    [
+        ("redis", "redis_image", "valkey/valkey", {"password": "pass"}, True),
+        ("mariadb", "mariadb_image", "mariadb", {"user": "user", "password": "pass", "database": "db"}, True),
+        ("mongodb", "mongo_image", "mongo", {"user": "user", "password": "pass", "database": "db"}, True),
+        ("meilisearch", "meilisearch_image", "getmeili/meilisearch", {"master_key": "key"}, True),
+        ("elasticsearch", "elastic_search_image", "elasticsearch", {"password": "pass", "node_name": "node"}, True),
+        ("solr", "solr_image", "solr", {"core": "core"}, True),
+        ("chromadb", "chromadb_image", "ghcr.io/chroma-core/chroma", {}, True),
+        ("tika", "tika_image", "apache/tika", {}, False),
+        ("memcached", "memcached_image", "memcached", {}, False),
+        ("guacd", "guacd_image", "guacamole/guacd", {}, False),
+        (
+            "cron",
+            "cron_image",
+            "ghcr.io/truenas/containers/cron",
+            {"tasks": [{"schedule": "* * * * *", "command": "true"}]},
+            False,
+        ),
+    ],
+)
+def test_add_dep_default_image(mock_values, dep, image, repo, config, takes_perms):
+    mock_values["images"][image] = {"repository": repo, "tag": "1.0.0"}
+    render = Render(mock_values)
+    c1 = render.add_container("test_container", "test_image")
+    c1.healthcheck.disable()
+    if takes_perms:
+        args = [{**config, "data": _volume()}, render.deps.perms("perms_container")]
+    else:
+        args = [config]
+    getattr(render.deps, dep)("dep_container", *args)
+    output = render.render()
+    assert output["services"]["dep_container"]["image"] == f"{repo}:1.0.0"
 
 
 # name is how the dependency calls itself in the error
@@ -63,17 +94,9 @@ def test_add_dep_missing_config(render, dep, config, match):
     "dep, tag, config, takes_perms, name",
     [
         pytest.param(
-            "postgres",
-            "16.6-bookworm",
-            {"user": "test_user", "password": "test_@password", "database": "test_database", "volume": _volume()},
-            True,
-            "postgres",
-            id="add_postgres_unsupported_repo",
-        ),
-        pytest.param(
             "redis",
             "latest",
-            {"password": "test&password@", "volume": _volume()},
+            {"password": "test&password@", "data": _volume()},
             True,
             "redis",
             id="add_redis_unsupported_repo",
@@ -81,7 +104,7 @@ def test_add_dep_missing_config(render, dep, config, match):
         pytest.param(
             "mariadb",
             "latest",
-            {"user": "test_user", "password": "test_password", "database": "test_database", "volume": _volume()},
+            {"user": "test_user", "password": "test_password", "database": "test_database", "data": _volume()},
             True,
             "mariadb",
             id="add_mariadb_unsupported_repo",
@@ -89,7 +112,7 @@ def test_add_dep_missing_config(render, dep, config, match):
         pytest.param(
             "mongodb",
             "7",
-            {"user": "test_user", "password": "test_@password", "database": "test_database", "volume": _volume()},
+            {"user": "test_user", "password": "test_@password", "database": "test_database", "data": _volume()},
             True,
             "mongodb",
             id="add_mongodb_unsupported_repo",
@@ -97,7 +120,7 @@ def test_add_dep_missing_config(render, dep, config, match):
         pytest.param(
             "meilisearch",
             "7",
-            {"master_key": "test_master_key", "volume": _volume()},
+            {"master_key": "test_master_key", "data": _volume()},
             True,
             "meilisearch",
             id="add_meilisearch_unsupported_repo",
@@ -105,7 +128,7 @@ def test_add_dep_missing_config(render, dep, config, match):
         pytest.param(
             "elasticsearch",
             "7",
-            {"password": "test_password", "node_name": "some_test_node", "volume": _volume()},
+            {"password": "test_password", "node_name": "some_test_node", "data": _volume()},
             True,
             "elasticsearch",
             id="add_elasticsearch_unsupported_repo",
@@ -113,11 +136,20 @@ def test_add_dep_missing_config(render, dep, config, match):
         pytest.param(
             "solr",
             "7",
-            {"core": "test_core", "volume": _volume()},
+            {"core": "test_core", "data": _volume()},
             True,
             "solr",
             id="add_solr_unsupported_repo",
         ),
+        pytest.param(
+            "postgres",
+            "16.6-bookworm",
+            {"user": "test_user", "password": "test_@password", "database": "test_database", "data": _volume()},
+            True,
+            "postgres",
+            id="add_postgres_unsupported_repo",
+        ),
+        pytest.param("chromadb", "7", {"data": _volume()}, True, "chromadb", id="add_chromadb_unsupported_repo"),
         pytest.param("tika", "7", {}, False, "tika", id="add_tika_unsupported_repo"),
         pytest.param("memcached", "7", {}, False, "memcached", id="add_memcached_unsupported_repo"),
     ],
@@ -127,9 +159,66 @@ def test_add_dep_unsupported_repo(mock_values, dep, tag, config, takes_perms, na
     render = Render(mock_values)
     c1 = render.add_container("test_container", "test_image")
     c1.healthcheck.disable()
+    config = {**config, "image_selector": "dep_image"}
     perms_args = [render.deps.perms("perms_container")] if takes_perms else []
     with pytest.raises(RenderError, match=rf"Unsupported repo \[unsupported_repo\] for {name}\."):
-        getattr(render.deps, dep)(f"{dep}_container", "dep_image", config, *perms_args)
+        getattr(render.deps, dep)(f"{dep}_container", config, *perms_args)
+
+
+def test_add_dep_duplicate_name(mock_values):
+    mock_values["images"]["tika_image"] = {"repository": "apache/tika", "tag": "3.2.3.0-full"}
+    render = Render(mock_values)
+    render.add_container("test_container", "test_image")
+    with pytest.raises(RenderError, match=r"Container test_container already exists"):
+        render.deps.tika("test_container", {})
+
+
+def test_dep_is_a_container(mock_values):
+    mock_values["images"]["tika_image"] = {"repository": "apache/tika", "tag": "3.2.3.0-full"}
+    render = Render(mock_values)
+    tika = render.deps.tika("tika_container", {})
+    tika.add_network(render.networks.create_internal("test-net"))
+    tika.environment.add_env("SOME_ENV", "value")
+    output = render.render()
+    assert output["services"]["tika_container"]["environment"]["SOME_ENV"] == "value"
+    assert list(output["services"]["tika_container"]["networks"]) == ["ix-internal-app-name-test-net"]
+
+
+def test_postgres_without_upgrade_container_dependency(mock_values):
+    mock_values["images"]["pg_image"] = {"repository": "timescale/timescaledb", "tag": "2.24.0-pg18"}
+    render = Render(mock_values)
+    c1 = render.add_container("test_container", "test_image")
+    c1.healthcheck.disable()
+    pg = render.deps.postgres(
+        "pg_container",
+        {
+            "image_selector": "pg_image",
+            "user": "test_user",
+            "password": "test_password",
+            "database": "test_database",
+            "data": _volume(),
+        },
+        render.deps.perms("perms_container"),
+    )
+    pg.depends.add_dependency("test_container", "service_started")
+    output = render.render()
+    assert "pg_container_upgrade" not in output["services"]
+    assert output["services"]["pg_container"]["depends_on"] == {"test_container": {"condition": "service_started"}}
+
+
+@pytest.mark.parametrize("key", ["image_selector", "user", "password", "database", "data"])
+def test_add_postgres_missing_config(render, key):
+    config = {
+        "image_selector": "test_image",
+        "user": "test_user",
+        "password": "test_password",
+        "database": "test_database",
+        "data": _volume(),
+    }
+    config.pop(key)
+    perms_container = render.deps.perms("perms_container")
+    with pytest.raises(RenderError, match=rf"Expected \[{key}\] to be set for postgres"):
+        render.deps.postgres("pg_container", config, perms_container)
 
 
 def test_add_postgres(mock_values):
@@ -143,12 +232,12 @@ def test_add_postgres(mock_values):
     perms_container = render.deps.perms("perms_container")
     p = render.deps.postgres(
         "pg_container",
-        "pg_image",
         {
+            "image_selector": "pg_image",
             "user": "test_user",
             "password": "test_@password",
             "database": "test_database",
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -161,7 +250,7 @@ def test_add_postgres(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        p.container.depends.add_dependency("perms_container", "service_completed_successfully")
+        p.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
     assert (
         p.get_url("postgres") == "postgres://test_user:test_%40password@pg_container:5000/test_database?sslmode=disable"
@@ -229,12 +318,12 @@ def test_postgres_url_encodes_special_chars(mock_values):
     perms_container = render.deps.perms("perms_container")
     p = render.deps.postgres(
         "pg_container",
-        "pg_image",
         {
+            "image_selector": "pg_image",
             "user": "test user",
             "password": "p@ss w+rd/?#:%",
             "database": "test_database",
-            "volume": {"type": "volume", "volume_config": {"volume_name": "test_volume"}},
+            "data": {"type": "volume", "volume_config": {"volume_name": "test_volume"}},
         },
         perms_container,
     )
@@ -255,12 +344,12 @@ def test_add_postgres_options(mock_values):
     perms_container = render.deps.perms("perms_container")
     render.deps.postgres(
         "pg_container",
-        "pg_image",
         {
+            "image_selector": "pg_image",
             "user": "test_user",
             "password": "test_@password",
             "database": "test_database",
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -297,13 +386,13 @@ def test_add_postgres_max_connections(mock_values):
     perms_container = render.deps.perms("perms_container")
     p = render.deps.postgres(
         "pg_container",
-        "pg_image",
         {
+            "image_selector": "pg_image",
             "user": "test_user",
             "password": "test_@password",
             "database": "test_database",
             "max_connections": 250,
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -333,12 +422,12 @@ def test_add_postgres_default_max_connections(mock_values):
     perms_container = render.deps.perms("perms_container")
     p = render.deps.postgres(
         "pg_container",
-        "pg_image",
         {
+            "image_selector": "pg_image",
             "user": "test_user",
             "password": "test_@password",
             "database": "test_database",
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -369,13 +458,13 @@ def test_add_postgres_invalid_max_connections(mock_values):
     with pytest.raises(RenderError, match=r"Expected \[max_connections\] to be greater than 0, got \[-1\]"):
         render.deps.postgres(
             "pg_container",
-            "pg_image",
             {
+                "image_selector": "pg_image",
                 "user": "test_user",
                 "password": "test_@password",
                 "database": "test_database",
                 "max_connections": -1,
-                "volume": {
+                "data": {
                     "type": "volume",
                     "volume_config": {
                         "volume_name": "test_volume",
@@ -401,12 +490,12 @@ def test_add_postgres_max_connections_in_additional_options(mock_values):
     ):
         render.deps.postgres(
             "pg_container",
-            "pg_image",
             {
+                "image_selector": "pg_image",
                 "user": "test_user",
                 "password": "test_@password",
                 "database": "test_database",
-                "volume": {
+                "data": {
                     "type": "volume",
                     "volume_config": {
                         "volume_name": "test_volume",
@@ -441,8 +530,7 @@ def test_add_redis_with_invalid_password(mock_values, password, match):
     with pytest.raises(RenderError, match=rf"Redis password cannot contain {match}"):
         render.deps.redis(
             "redis_container",
-            "redis_image",
-            {"password": password, "volume": {}},  # type: ignore
+            {"password": password},
             perms_container,
         )
 
@@ -452,16 +540,36 @@ def test_add_redis_unsupported_redis_repo(mock_values):
     render = Render(mock_values)
     perms_container = render.deps.perms("perms_container")
     with pytest.raises(RenderError, match=r"Unsupported repo \[redis\] for redis\."):
-        render.deps.redis("redis_container", "redis_image", {"password": "test", "volume": _volume()}, perms_container)
+        render.deps.redis("redis_container", {"password": "test"}, perms_container)
+
+
+def test_add_redis_default_volume(mock_values):
+    mock_values["images"]["redis_image"] = {"repository": "valkey/valkey", "tag": "latest"}
+    render = Render(mock_values)
+    c1 = render.add_container("test_container", "test_image")
+    c1.healthcheck.disable()
+    perms_container = render.deps.perms("perms_container")
+    render.deps.redis("redis_container", {"password": "test"}, perms_container)
+    assert perms_container.has_actions()
+    perms_container.activate()
+    output = render.render()
+    assert output["services"]["redis_container"]["volumes"] == [
+        {
+            "type": "volume",
+            "source": "redis-data",
+            "target": "/data",
+            "read_only": False,
+            "volume": {"nocopy": False},
+        }
+    ]
+    assert json.loads(output["configs"]["permissions_actions_data"]["content"])[0]["is_temporary"] is True
 
 
 def test_redis_dotnet_url(mock_values):
     mock_values["images"]["redis_image"] = {"repository": "valkey/valkey", "tag": "latest"}
     render = Render(mock_values)
     perms_container = render.deps.perms("perms_container")
-    r = render.deps.redis(
-        "redis_container", "redis_image", {"password": "test&pass=word@", "volume": _volume()}, perms_container
-    )
+    r = render.deps.redis("redis_container", {"password": "test&pass=word@"}, perms_container)
     assert r.get_url("dotnet_redis") == "redis_container:6379,password=test&pass=word@,abortConnect=false"
 
 
@@ -469,9 +577,7 @@ def test_redis_dotnet_url_with_comma_in_password(mock_values):
     mock_values["images"]["redis_image"] = {"repository": "valkey/valkey", "tag": "latest"}
     render = Render(mock_values)
     perms_container = render.deps.perms("perms_container")
-    r = render.deps.redis(
-        "redis_container", "redis_image", {"password": "test,password", "volume": _volume()}, perms_container
-    )
+    r = render.deps.redis("redis_container", {"password": "test,password"}, perms_container)
     # The comma is fine for the regular url
     assert r.get_url("redis") == "redis://default:test%2Cpassword@redis_container:6379"
     with pytest.raises(RenderError, match=r"Password cannot contain \[,\] for Dotnet Redis Password"):
@@ -482,7 +588,7 @@ def test_redis_url_with_db(mock_values):
     mock_values["images"]["redis_image"] = {"repository": "valkey/valkey", "tag": "latest"}
     render = Render(mock_values)
     perms_container = render.deps.perms("perms_container")
-    r = render.deps.redis("redis_container", "redis_image", {"password": "pass", "volume": _volume()}, perms_container)
+    r = render.deps.redis("redis_container", {"password": "pass"}, perms_container)
     assert r.get_url("redis", db=0) == "redis://default:pass@redis_container:6379/0"
     assert r.get_url("redis", db=15) == "redis://default:pass@redis_container:6379/15"
     assert r.get_url("dotnet_redis", db=2) == "redis_container:6379,password=pass,abortConnect=false,defaultDatabase=2"
@@ -493,7 +599,7 @@ def test_redis_url_with_invalid_db(mock_values, db):
     mock_values["images"]["redis_image"] = {"repository": "valkey/valkey", "tag": "latest"}
     render = Render(mock_values)
     perms_container = render.deps.perms("perms_container")
-    r = render.deps.redis("redis_container", "redis_image", {"password": "pass", "volume": _volume()}, perms_container)
+    r = render.deps.redis("redis_container", {"password": "pass"}, perms_container)
     with pytest.raises(RenderError, match=r"Expected \[db\] to be an integer between 0 and 15"):
         r.get_url("redis", db=db)
 
@@ -510,10 +616,9 @@ def test_add_redis(mock_values):
     perms_container = render.deps.perms("perms_container")
     r = render.deps.redis(
         "redis_container",
-        "redis_image",
         {
             "password": "test&password@",
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -526,7 +631,7 @@ def test_add_redis(mock_values):
     c1.environment.add_env("REDIS_URL", r.get_url("redis"))
     if perms_container.has_actions():
         perms_container.activate()
-        r.container.depends.add_dependency("perms_container", "service_completed_successfully")
+        r.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
     assert "devices" not in output["services"]["redis_container"]
     assert "reservations" not in output["services"]["redis_container"]["deploy"]["resources"]
@@ -596,10 +701,9 @@ def test_add_redis_ghcr_valkey(mock_values):
     perms_container = render.deps.perms("perms_container")
     render.deps.redis(
         "redis_container",
-        "redis_image",
         {
             "password": "test_password",
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -624,13 +728,12 @@ def test_add_mariadb(mock_values):
     perms_container = render.deps.perms("perms_container")
     m = render.deps.mariadb(
         "mariadb_container",
-        "mariadb_image",
         {
             "user": "test_user",
             "password": "test_password",
             "database": "test_database",
             "port": 3307,
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -642,7 +745,7 @@ def test_add_mariadb(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        m.container.depends.add_dependency("perms_container", "service_completed_successfully")
+        m.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
     assert m.get_url("mysql") == "mysql://test_user:test_password@mariadb_container:3307/test_database"
     assert m.get_url("jdbc") == "jdbc:mariadb://mariadb_container:3307/test_database"
@@ -754,12 +857,12 @@ def test_add_perms_container(mock_values):
     perms_container.add_or_skip_action("data10", read_only_volume, {"uid": 1000, "gid": 1000, "mode": "check"})
     postgres = render.deps.postgres(
         "postgres_container",
-        "postgres_image",
         {
+            "image_selector": "postgres_image",
             "user": "test_user",
             "password": "test_password",
             "database": "test_database",
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -771,10 +874,9 @@ def test_add_perms_container(mock_values):
     )
     redis = render.deps.redis(
         "redis_container",
-        "redis_image",
         {
             "password": "test_password",
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -786,12 +888,11 @@ def test_add_perms_container(mock_values):
     )
     mariadb = render.deps.mariadb(
         "mariadb_container",
-        "mariadb_image",
         {
             "user": "test_user",
             "password": "test_password",
             "database": "test_database",
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -805,9 +906,9 @@ def test_add_perms_container(mock_values):
     if perms_container.has_actions():
         perms_container.activate()
         c1.depends.add_dependency("test_perms_container", "service_completed_successfully")
-        postgres.container.depends.add_dependency("test_perms_container", "service_completed_successfully")
-        redis.container.depends.add_dependency("test_perms_container", "service_completed_successfully")
-        mariadb.container.depends.add_dependency("test_perms_container", "service_completed_successfully")
+        postgres.depends.add_dependency("test_perms_container", "service_completed_successfully")
+        redis.depends.add_dependency("test_perms_container", "service_completed_successfully")
+        mariadb.depends.add_dependency("test_perms_container", "service_completed_successfully")
     output = render.render()
     assert output["services"]["test_perms_container"]["network_mode"] == "none"
     assert output["services"]["test_container"]["depends_on"] == {
@@ -877,12 +978,12 @@ def test_add_unsupported_postgres_version(mock_values):
     with pytest.raises(RenderError, match=r"Postgres version \[99\] is not supported"):
         render.deps.postgres(
             "pg_container",
-            "pg_image",
             {
+                "image_selector": "pg_image",
                 "user": "test_user",
                 "password": "test_password",
                 "database": "test_database",
-                "volume": {
+                "data": {
                     "type": "volume",
                     "volume_config": {
                         "volume_name": "test_volume",
@@ -906,12 +1007,12 @@ def test_add_postgres_with_invalid_tag(mock_values):
     with pytest.raises(RenderError, match=r"Could not determine major version from tag \[latest\]"):
         render.deps.postgres(
             "pg_container",
-            "pg_image",
             {
+                "image_selector": "pg_image",
                 "user": "test_user",
                 "password": "test_password",
                 "database": "test_database",
-                "volume": {
+                "data": {
                     "type": "volume",
                     "volume_config": {
                         "volume_name": "test_volume",
@@ -934,12 +1035,12 @@ def test_postgres_with_upgrade_container(mock_values):
     perms_container = render.deps.perms("test_perms_container")
     pg = render.deps.postgres(
         "postgres_container",
-        "pg_image",
         {
+            "image_selector": "pg_image",
             "user": "test_user",
             "password": "test_password",
             "database": "test_database",
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -951,7 +1052,7 @@ def test_postgres_with_upgrade_container(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        pg.add_dependency("test_perms_container", "service_completed_successfully")
+        pg.depends.add_dependency("test_perms_container", "service_completed_successfully")
     output = render.render()
     pg = output["services"]["postgres_container"]
     pgup = output["services"]["postgres_container_upgrade"]
@@ -984,12 +1085,12 @@ def test_postgres_version_with_digest_pin(mock_values):
     perms_container = render.deps.perms("test_perms_container")
     pg = render.deps.postgres(
         "postgres_container",
-        "pg_image",
         {
+            "image_selector": "pg_image",
             "user": "test_user",
             "password": "test_password",
             "database": "test_database",
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -1001,7 +1102,7 @@ def test_postgres_version_with_digest_pin(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        pg.add_dependency("test_perms_container", "service_completed_successfully")
+        pg.depends.add_dependency("test_perms_container", "service_completed_successfully")
     output = render.render()
     pgup = output["services"]["postgres_container_upgrade"]
     assert pgup["environment"]["TARGET_VERSION"] == "17"
@@ -1017,6 +1118,11 @@ def test_postgres_version_with_digest_pin(mock_values):
         ("ghcr.io/immich-app/postgres", "15-vectorchord0.4.3", "/usr/lib/postgresql/15/bin/pg_isready"),
         ("ghcr.io/oss-apps/postgres", "18.0-trixie", "/usr/lib/postgresql/18/bin/pg_isready"),
         ("timescale/timescaledb", "2.24.0-pg18", "pg_isready"),
+        ("postgres", "19.0-trixie", "/usr/lib/postgresql/19/bin/pg_isready"),
+        ("postgis/postgis", "19-3.7", "/usr/lib/postgresql/19/bin/pg_isready"),
+        ("pgvector/pgvector", "1.0.0-pg19-trixie", "/usr/lib/postgresql/19/bin/pg_isready"),
+        ("paradedb/paradedb", "0.28.4-pg19", "/usr/lib/postgresql/19/bin/pg_isready"),
+        ("ghcr.io/immich-app/postgres", "19-vectorchord1.5.0", "/usr/lib/postgresql/19/bin/pg_isready"),
     ],
 )
 def test_postgres_healthcheck_binary(mock_values, repo, tag, binary):
@@ -1027,12 +1133,12 @@ def test_postgres_healthcheck_binary(mock_values, repo, tag, binary):
     perms_container = render.deps.perms("test_perms_container")
     pg = render.deps.postgres(
         "postgres_container",
-        "pg_image",
         {
+            "image_selector": "pg_image",
             "user": "test_user",
             "password": "test_password",
             "database": "test_database",
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -1044,7 +1150,7 @@ def test_postgres_healthcheck_binary(mock_values, repo, tag, binary):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        pg.add_dependency("test_perms_container", "service_completed_successfully")
+        pg.depends.add_dependency("test_perms_container", "service_completed_successfully")
     output = render.render()
     assert output["services"]["postgres_container"]["healthcheck"]["test"][1] == binary
 
@@ -1060,12 +1166,12 @@ def test_add_mongodb(mock_values):
     perms_container = render.deps.perms("perms_container")
     m = render.deps.mongodb(
         "mongodb_container",
-        "mongodb_image",
         {
+            "image_selector": "mongodb_image",
             "user": "test_user",
             "password": "test_password",
             "database": "test_database",
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -1077,7 +1183,7 @@ def test_add_mongodb(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        m.container.depends.add_dependency("perms_container", "service_completed_successfully")
+        m.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
     assert (
         m.get_url("mongodb")
@@ -1143,10 +1249,10 @@ def test_add_meilisearch(mock_values):
     perms_container = render.deps.perms("perms_container")
     m = render.deps.meilisearch(
         "meili_container",
-        "meili_image",
         {
+            "image_selector": "meili_image",
             "master_key": "test_master_key",
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -1158,7 +1264,7 @@ def test_add_meilisearch(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        m.container.depends.add_dependency("perms_container", "service_completed_successfully")
+        m.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
     assert "devices" not in output["services"]["meili_container"]
     assert "reservations" not in output["services"]["meili_container"]["deploy"]["resources"]
@@ -1221,11 +1327,11 @@ def test_add_elasticsearch(mock_values):
     perms_container = render.deps.perms("perms_container")
     m = render.deps.elasticsearch(
         "elastic_container",
-        "elastic_image",
         {
+            "image_selector": "elastic_image",
             "password": "test_password",
             "node_name": "some_test_node",
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -1237,7 +1343,7 @@ def test_add_elasticsearch(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        m.container.depends.add_dependency("perms_container", "service_completed_successfully")
+        m.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
     assert "devices" not in output["services"]["elastic_container"]
     assert "reservations" not in output["services"]["elastic_container"]["deploy"]["resources"]
@@ -1303,11 +1409,10 @@ def test_add_solr(mock_values):
     perms_container = render.deps.perms("perms_container")
     m = render.deps.solr(
         "solr_container",
-        "solr_image",
         {
             "core": "test_core",
             "modules": ["analysis-extras", "some-other-module"],
-            "volume": {
+            "data": {
                 "type": "volume",
                 "volume_config": {
                     "volume_name": "test_volume",
@@ -1319,7 +1424,7 @@ def test_add_solr(mock_values):
     )
     if perms_container.has_actions():
         perms_container.activate()
-        m.container.depends.add_dependency("perms_container", "service_completed_successfully")
+        m.depends.add_dependency("perms_container", "service_completed_successfully")
     output = render.render()
     assert "devices" not in output["services"]["solr_container"]
     assert "reservations" not in output["services"]["solr_container"]["deploy"]["resources"]
@@ -1383,7 +1488,6 @@ def test_add_tika(mock_values):
     c1.healthcheck.disable()
     render.deps.tika(
         "tika_container",
-        "tika_image",
         {
             "port": 10999,
         },
@@ -1433,7 +1537,6 @@ def test_add_memcached(mock_values):
     c1.healthcheck.disable()
     render.deps.memcached(
         "memcached_container",
-        "memcached_image",
         {
             "port": 10999,
             "memory_mb": 512,

@@ -25,38 +25,38 @@ class Deps:
     def perms(self, name: str):
         return PermsContainer(self._render_instance, name)
 
-    def postgres(self, name: str, image: str, config: PostgresConfig, perms_instance: PermsContainer):
-        return PostgresContainer(self._render_instance, name, image, config, perms_instance)
+    def postgres(self, name: str, config: PostgresConfig, perms_instance: PermsContainer):
+        return PostgresContainer(self._render_instance, name, config, perms_instance)
 
-    def redis(self, name: str, image: str, config: RedisConfig, perms_instance: PermsContainer):
-        return RedisContainer(self._render_instance, name, image, config, perms_instance)
+    def redis(self, name: str, config: RedisConfig, perms_instance: PermsContainer):
+        return RedisContainer(self._render_instance, name, config, perms_instance)
 
-    def mariadb(self, name: str, image: str, config: MariadbConfig, perms_instance: PermsContainer):
-        return MariadbContainer(self._render_instance, name, image, config, perms_instance)
+    def mariadb(self, name: str, config: MariadbConfig, perms_instance: PermsContainer):
+        return MariadbContainer(self._render_instance, name, config, perms_instance)
 
-    def mongodb(self, name: str, image: str, config: MongoDBConfig, perms_instance: PermsContainer):
-        return MongoDBContainer(self._render_instance, name, image, config, perms_instance)
+    def mongodb(self, name: str, config: MongoDBConfig, perms_instance: PermsContainer):
+        return MongoDBContainer(self._render_instance, name, config, perms_instance)
 
-    def meilisearch(self, name: str, image: str, config: MeiliConfig, perms_instance: PermsContainer):
-        return MeilisearchContainer(self._render_instance, name, image, config, perms_instance)
+    def meilisearch(self, name: str, config: MeiliConfig, perms_instance: PermsContainer):
+        return MeilisearchContainer(self._render_instance, name, config, perms_instance)
 
-    def elasticsearch(self, name: str, image: str, config: ElasticConfig, perms_instance: PermsContainer):
-        return ElasticSearchContainer(self._render_instance, name, image, config, perms_instance)
+    def elasticsearch(self, name: str, config: ElasticConfig, perms_instance: PermsContainer):
+        return ElasticSearchContainer(self._render_instance, name, config, perms_instance)
 
-    def solr(self, name: str, image: str, config: SolrConfig, perms_instance: PermsContainer):
-        return SolrContainer(self._render_instance, name, image, config, perms_instance)
+    def solr(self, name: str, config: SolrConfig, perms_instance: PermsContainer):
+        return SolrContainer(self._render_instance, name, config, perms_instance)
 
-    def tika(self, name: str, image: str, config: TikaConfig):
-        return TikaContainer(self._render_instance, name, image, config)
+    def tika(self, name: str, config: TikaConfig):
+        return TikaContainer(self._render_instance, name, config)
 
-    def memcached(self, name: str, image: str, config: MemcachedConfig):
-        return MemcachedContainer(self._render_instance, name, image, config)
+    def memcached(self, name: str, config: MemcachedConfig):
+        return MemcachedContainer(self._render_instance, name, config)
 
-    def guacd(self, name: str, image: str, config: GuacdConfig):
-        return GuacdContainer(self._render_instance, name, image, config)
+    def guacd(self, name: str, config: GuacdConfig):
+        return GuacdContainer(self._render_instance, name, config)
 
-    def cron(self, name: str, image: str, config: CronConfig):
-        return CronContainer(self._render_instance, name, image, config)
+    def cron(self, name: str, config: CronConfig):
+        return CronContainer(self._render_instance, name, config)
 
-    def chromadb(self, name: str, image: str, config: ChromaConfig, perms_instance: PermsContainer):
-        return ChromaContainer(self._render_instance, name, image, config, perms_instance)
+    def chromadb(self, name: str, config: ChromaConfig, perms_instance: PermsContainer):
+        return ChromaContainer(self._render_instance, name, config, perms_instance)

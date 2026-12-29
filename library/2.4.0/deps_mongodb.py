@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 import urllib.parse
 
 if TYPE_CHECKING:
@@ -6,76 +6,42 @@ if TYPE_CHECKING:
     from .storage import IxStorage
 
 
+from .deps_container import DepContainer, require_keys
 from .deps_perms import PermsContainer
 from .error import RenderError
 from .literals import MongodbUrlVariant
 
 
 class MongoDBConfig(TypedDict):
+    image_selector: NotRequired[str]
     user: str
     password: str
     database: str
-    volume: "IxStorage"
+    data: "IxStorage"
 
 
 SUPPORTED_REPOS = ["mongo"]
 
 
-class MongoDBContainer:
-    def __init__(
-        self, render_instance: "Render", name: str, image: str, config: MongoDBConfig, perms_instance: PermsContainer
-    ):
-        self._render_instance = render_instance
-        self._name = name
+class MongoDBContainer(DepContainer):
+    def __init__(self, render_instance: "Render", name: str, config: MongoDBConfig, perms_instance: PermsContainer):
+        require_keys("mongodb", config, ("user", "password", "database", "data"))
+        image = config.get("image_selector") or "mongo_image"
+        super().__init__(render_instance, "mongodb", name, image, SUPPORTED_REPOS)
         self._config = config
-        self._data_dir = "/data/db"
 
-        for key in ("user", "password", "database", "volume"):
-            if key not in config:
-                raise RenderError(f"Expected [{key}] to be set for mongodb")
+        user, group = self._get_run_as()
+        self.set_user(user, group)
+        self.healthcheck.set_test("mongodb", {"db": config["database"], "port": self.get_port()})
+        self.add_storage("/data/db", config["data"])
 
-        c = self._render_instance.add_container(name, image)
-
-        user, group = 568, 568
-        run_as = self._render_instance.values.get("run_as")
-        if run_as:
-            user = run_as["user"] or user  # Avoids running as root
-            group = run_as["group"] or group  # Avoids running as root
-
-        c.set_user(user, group)
-        c.healthcheck.set_test("mongodb", {"db": config["database"], "port": self.get_port()})
-        c.remove_devices()
-        c.set_grace_period(60)
-        c.add_storage(self._data_dir, config["volume"])
-
-        c.environment.add_env("MONGO_INITDB_ROOT_USERNAME", config["user"])
-        c.environment.add_env("MONGO_INITDB_ROOT_PASSWORD", config["password"])
-        c.environment.add_env("MONGO_INITDB_DATABASE", config["database"])
+        self.environment.add_env("MONGO_INITDB_ROOT_USERNAME", config["user"])
+        self.environment.add_env("MONGO_INITDB_ROOT_PASSWORD", config["password"])
+        self.environment.add_env("MONGO_INITDB_DATABASE", config["database"])
 
         perms_instance.add_or_skip_action(
-            f"{self._name}_mongodb_data", config["volume"], {"uid": user, "gid": group, "mode": "check"}
+            f"{self._name}_mongodb_data", config["data"], {"uid": user, "gid": group, "mode": "check"}
         )
-
-        self._get_repo(image)
-
-        # Store container for further configuration
-        # For example: c.depends.add_dependency("other_container", "service_started")
-        self._container = c
-
-    @property
-    def container(self):
-        return self._container
-
-    def _get_repo(self, image):
-        images = self._render_instance.values["images"]
-        if image not in images:
-            raise RenderError(f"Image [{image}] not found in values. Available images: [{', '.join(images.keys())}]")
-        repo = images[image].get("repository")
-        if not repo:
-            raise RenderError("Could not determine repo")
-        if repo not in SUPPORTED_REPOS:
-            raise RenderError(f"Unsupported repo [{repo}] for mongodb. Supported repos: {', '.join(SUPPORTED_REPOS)}")
-        return repo
 
     def get_port(self):
         # mongod is not given a port, so it always listens on its default

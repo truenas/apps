@@ -7,6 +7,9 @@ if TYPE_CHECKING:
     from .storage import IxStorage
 
 
+from .container import Container
+from .depends import Depends
+from .deps_container import DepContainer, require_keys
 from .deps_perms import PermsContainer
 from .error import RenderError
 from .literals import DependCondition, PostgresUrlVariant
@@ -14,16 +17,18 @@ from .validations import valid_port_or_raise
 
 
 class PostgresConfig(TypedDict):
+    image_selector: str
     user: str
     password: str
     database: str
     port: NotRequired[int]
     max_connections: NotRequired[int]
-    volume: "IxStorage"
+    data: "IxStorage"
     additional_options: NotRequired[dict[str, str]]
 
 
-MAX_POSTGRES_VERSION = 18
+MAX_POSTGRES_VERSION = 19
+DATA_DIR = "/var/lib/postgresql"
 # Postgres' own default for max_connections
 DEFAULT_MAX_CONNECTIONS = 100
 SUPPORTED_REPOS = [
@@ -111,21 +116,25 @@ def get_major_version(variant: str, tag: str):
     return oper(tag)
 
 
-class PostgresContainer:
-    def __init__(
-        self, render_instance: "Render", name: str, image: str, config: PostgresConfig, perms_instance: PermsContainer
-    ):
-        self._render_instance = render_instance
-        self._name = name
-        self._config = config
-        self._data_dir = None
-        self._upgrade_name = f"{self._name}_upgrade"
-        self._upgrade_container = None
-        self._data_dir = "/var/lib/postgresql"
+class PostgresDepends(Depends):
+    """The upgrade container runs before postgres, so it waits for everything postgres waits for"""
 
-        for key in ("user", "password", "database", "volume"):
-            if key not in config:
-                raise RenderError(f"Expected [{key}] to be set for postgres")
+    def __init__(self, render_instance: "Render", upgrade_container: Container):
+        super().__init__(render_instance)
+        self._upgrade_container = upgrade_container
+        super().add_dependency(upgrade_container.name(), "service_completed_successfully")
+
+    def add_dependency(self, name: str, condition: DependCondition):
+        super().add_dependency(name, condition)
+        self._upgrade_container.depends.add_dependency(name, condition)
+
+
+class PostgresContainer(DepContainer):
+    def __init__(self, render_instance: "Render", name: str, config: PostgresConfig, perms_instance: PermsContainer):
+        require_keys("postgres", config, ("image_selector", "user", "password", "database", "data"))
+        image = config["image_selector"]
+        super().__init__(render_instance, "postgres", name, image, SUPPORTED_REPOS)
+        self._config = config
 
         port = valid_port_or_raise(self.get_port())
         max_connections = self.get_max_connections()
@@ -141,41 +150,32 @@ class PostgresContainer:
         for k, v in additional_options.items():
             opts.extend(["-c", f"{k}={v}"])
 
+        target_major_version = self._get_target_version(image)
         common_variables = {
             "POSTGRES_USER": config["user"],
             "POSTGRES_PASSWORD": config["password"],
             "POSTGRES_DB": config["database"],
             "PGPORT": port,
+            # This is the new format upstream Postgres uses/suggests.
+            # E.g., for Postgres 17, the data dir is /var/lib/postgresql/17/docker
+            "PGDATA": f"{DATA_DIR}/{target_major_version}/docker",
         }
 
-        c = self._render_instance.add_container(name, image)
-        containers = [c]
-
-        c.set_shm_size_mb(256)
-        c.remove_devices()
-        c.set_grace_period(60)
-
-        c.set_command(opts)
-
-        target_major_version = self._get_target_version(image)
-        # This is the new format upstream Postgres uses/suggests.
-        # E.g., for Postgres 17, the data dir is /var/lib/postgresql/17/docker
-        common_variables.update({"PGDATA": f"{self._data_dir}/{target_major_version}/docker"})
-
-        repo = self._get_repo(image)
-        c.healthcheck.set_test(
+        self.set_shm_size_mb(256)
+        self.set_command(opts)
+        self.healthcheck.set_test(
             "postgres",
             {
                 "user": config["user"],
                 "db": config["database"],
                 "port": port,
-                "binary": self._get_pg_isready_path(repo, target_major_version),
+                "binary": self._get_pg_isready_path(target_major_version),
             },
         )
-        if repo in SUPPORTED_UPGRADE_REPOS:
-            upg = self._render_instance.add_container(self._upgrade_name, "postgres_upgrade_image")
 
-            self._upgrade_container = upg
+        containers: list[Container] = [self]
+        if self._repo in SUPPORTED_UPGRADE_REPOS:
+            upg = self._render_instance.add_container(f"{self._name}_upgrade", "postgres_upgrade_image")
             containers.append(upg)
 
             upg.set_entrypoint(["/bin/bash", "-c", "/upgrade.sh"])
@@ -184,60 +184,31 @@ class PostgresContainer:
             upg.setup_as_helper(profile="medium")
             upg.environment.add_env("TARGET_VERSION", target_major_version)
 
-            c.depends.add_dependency(self._upgrade_name, "service_completed_successfully")
+            self.depends = PostgresDepends(self._render_instance, upg)
 
         for container in containers:
             # TODO: We can now use 568:568 (or any user/group).
             # Need to first plan a migration path for the existing users.
             container.set_user(999, 999)
-            container.remove_devices()
-            container.add_storage(self._data_dir, config["volume"])
+            container.add_storage(DATA_DIR, config["data"])
             for k, v in common_variables.items():
                 container.environment.add_env(k, v)
 
         perms_instance.add_or_skip_action(
-            f"{self._name}_postgres_data", config["volume"], {"uid": 999, "gid": 999, "mode": "check"}
+            f"{self._name}_postgres_data", config["data"], {"uid": 999, "gid": 999, "mode": "check"}
         )
 
-        # Store container for further configuration
-        # For example: c.depends.add_dependency("other_container", "service_started")
-        self._container = c
-
-    @property
-    def container(self):
-        return self._container
-
-    def add_dependency(self, container_name: str, condition: DependCondition):
-        self._container.depends.add_dependency(container_name, condition)
-        if self._upgrade_container:
-            self._upgrade_container.depends.add_dependency(container_name, condition)
-
-    def _get_repo(self, image):
-        images = self._render_instance.values["images"]
-        if image not in images:
-            raise RenderError(f"Image [{image}] not found in values. Available images: [{', '.join(images.keys())}]")
-        repo = images[image].get("repository")
-        if not repo:
-            raise RenderError("Could not determine repo")
-        if repo not in SUPPORTED_REPOS:
-            raise RenderError(f"Unsupported repo [{repo}] for postgres. Supported repos: {', '.join(SUPPORTED_REPOS)}")
-        return repo
-
-    def _get_pg_isready_path(self, repo, major_version):
+    def _get_pg_isready_path(self, major_version):
         # Alpine based images have no pg_wrapper, the binary is already in PATH
-        if repo in ALPINE_REPOS:
+        if self._repo in ALPINE_REPOS:
             return "pg_isready"
         # Debian based images resolve pg_isready to the perl based pg_wrapper
         # Call the binary directly to avoid the perl overhead on every healthcheck
         return f"/usr/lib/postgresql/{major_version}/bin/pg_isready"
 
     def _get_target_version(self, image):
-        repo = self._get_repo(image)
-        images = self._render_instance.values["images"]
-        if image not in images:
-            raise RenderError(f"Image [{image}] not found in values. Available images: [{', '.join(images.keys())}]")
-        tag = str(images[image].get("tag", ""))
-        target_major_version = get_major_version(repo, tag)
+        tag = str(self._render_instance.values["images"][image]["tag"])
+        target_major_version = get_major_version(self._repo, tag)
 
         try:
             # Make sure we end up with an integer

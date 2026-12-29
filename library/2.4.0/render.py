@@ -77,14 +77,17 @@ class Render:
         return list(self._containers.keys())
 
     def add_container(self, name: str, image: str):
-        name = name.strip()
+        container = Container(self, name.strip(), image)
+        self.register_container(container)
+        return container
+
+    def register_container(self, container: Container):
+        name = container.name()
         if not name:
             raise RenderError("Container name cannot be empty")
-        container = Container(self, name, image)
         if name in self._containers:
             raise RenderError(f"Container {name} already exists.")
         self._containers[name] = container
-        return container
 
     def render(self):
         if self.values != self._original_values:
