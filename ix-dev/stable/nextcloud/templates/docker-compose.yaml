@@ -3,7 +3,7 @@
 
 {% set tpl = ix_lib.base.render.Render(values) %}
 
-{# {% if values.nextcloud.postgres_image_selector == "postgres_17_image" %}
+{# {% if values.postgres.image_selector == "postgres_17_image" %}
   {% do tpl.notes.add_deprecation("Postgres 17 is deprecated and will be removed in the near future. Please upgrade.") %}
 {% endif %} #}
 
@@ -46,22 +46,16 @@
 {% set nc_container = tpl.add_container(values.consts.nextcloud_container_name, "image") %}
 {% do nc_container.add_network(nc_net) %}
 
-{% set pg_config = {
-  "user": values.nextcloud.db_user,
-  "password": values.nextcloud.db_password,
-  "database": values.consts.db_name,
-  "max_connections": values.consts.db_max_connections,
-  "volume": values.storage.postgres_data,
-} %}
-{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, values.nextcloud.postgres_image_selector, pg_config, perm_container) %}
-{% do postgres.container.add_network(nc_net) %}
-{% do tpl.funcs.disallow_chars(values.nextcloud.redis_password, ["&", "@", "#", "%"], "redis_password") %}
-{% set redis_config = {
-  "password": values.nextcloud.redis_password,
-  "volume": {"type": "temporary", "volume_config": {"volume_name": "redis-data"}},
-} %}
-{% set redis = tpl.deps.redis(values.consts.redis_container_name, "redis_image", redis_config, perm_container) %}
-{% do redis.container.add_network(nc_net) %}
+{% set pg_config = dict(
+  values.postgres,
+  database=values.consts.db_name,
+  max_connections=values.consts.db_max_connections,
+) %}
+{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, pg_config, perm_container) %}
+{% do postgres.add_network(nc_net) %}
+{% do tpl.funcs.disallow_chars(values.redis.password, ["&", "@", "#", "%"], "redis_password") %}
+{% set redis = tpl.deps.redis(values.consts.redis_container_name, values.redis, perm_container) %}
+{% do redis.add_network(nc_net) %}
 
 {% set nc_caps = ["CHOWN", "FOWNER", "DAC_OVERRIDE", "SETGID", "SETUID", "NET_BIND_SERVICE", "NET_RAW"] %}
 {# https://github.com/nextcloud/docker/issues/1796 #}
@@ -90,11 +84,11 @@
   ("NEXTCLOUD_ADMIN_PASSWORD", values.nextcloud.admin_password),
   ("REDIS_HOST_PORT", 6379),
   ("REDIS_HOST", values.consts.redis_container_name),
-  ("REDIS_HOST_PASSWORD", values.nextcloud.redis_password),
-  ("POSTGRES_PASSWORD", values.nextcloud.db_password),
+  ("REDIS_HOST_PASSWORD", values.redis.password),
+  ("POSTGRES_PASSWORD", values.postgres.password),
   ("POSTGRES_HOST", postgres.get_url("host_port")),
   ("POSTGRES_DB", values.consts.db_name),
-  ("POSTGRES_USER", values.nextcloud.db_user),
+  ("POSTGRES_USER", values.postgres.user),
 ]) %}
 {% set trusted_domains = namespace(x=["127.0.0.1", "localhost", values.consts.nextcloud_container_name]) %}
 
@@ -226,8 +220,8 @@
 {% if perm_container.has_actions() %}
   {% do perm_container.activate() %}
   {% do nc_container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do redis.container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do redis.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do postgres.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port, {"scheme": "https" if values.network.certificate_id else "http"}) %}
