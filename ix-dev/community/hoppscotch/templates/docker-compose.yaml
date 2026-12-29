@@ -1,6 +1,6 @@
 {% set tpl = ix_lib.base.render.Render(values) %}
 
-{# {% if values.hoppscotch.postgres_image_selector == "postgres_17_image" %}
+{# {% if values.postgres.image_selector == "postgres_17_image" %}
   {% do tpl.notes.add_deprecation("Postgres 17 is deprecated and will be removed in the near future. Please upgrade.") %}
 {% endif %} #}
 
@@ -16,14 +16,9 @@
 {% set admin = tpl.add_container(values.consts.admin_container_name, "admin_image") %}
 {% do admin.add_network(hoppscotch_net) %}
 
-{% set pg_config = {
-  "user": values.consts.db_user,
-  "password": values.hoppscotch.db_password,
-  "database": values.consts.db_name,
-  "volume": values.storage.postgres_data,
-} %}
-{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, values.hoppscotch.postgres_image_selector,pg_config, perm_container) %}
-{% do postgres.container.add_network(hoppscotch_net) %}
+{% set pg_config = dict(values.postgres, user=values.consts.db_user, database=values.consts.db_name) %}
+{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, pg_config, perm_container) %}
+{% do postgres.add_network(hoppscotch_net) %}
 
 {% set containers = [migrations, backend, frontend, admin] %}
 {% for c in containers %}
@@ -87,7 +82,7 @@
   {% do backend.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% do frontend.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% do admin.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% do postgres.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do postgres.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
 {% do tpl.portals.add(values.network.frontend_web_port) %}
