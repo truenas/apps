@@ -8,9 +8,8 @@
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
-{% if values.cloudreve.enable_fts %}
-  {% set meili_config = {"master_key": values.cloudreve.meilisearch_master_key, "data": values.storage.meili_data} %}
-  {% set meilisearch = tpl.deps.meilisearch(values.consts.meilisearch_container_name, meili_config, perm_container) %}
+{% if values.meilisearch.enabled %}
+  {% set meilisearch = tpl.deps.meilisearch(values.consts.meilisearch_container_name, values.meilisearch, perm_container) %}
   {% do meilisearch.add_network(cloudreve_net) %}
 
   {% set tika = tpl.deps.tika(values.consts.tika_container_name, {}) %}
@@ -18,7 +17,7 @@
 
   {% do c1.environment.add_env("CR_SETTING_DEFAULT_fts_enabled", 1) %}
   {% do c1.environment.add_env("CR_SETTING_DEFAULT_fts_tika_endpoint", tika.get_url()) %}
-  {% do c1.environment.add_env("CR_SETTING_DEFAULT_fts_meilisearch_api_key", values.cloudreve.meilisearch_master_key) %}
+  {% do c1.environment.add_env("CR_SETTING_DEFAULT_fts_meilisearch_api_key", values.meilisearch.master_key) %}
   {% do c1.environment.add_env("CR_SETTING_DEFAULT_fts_meilisearch_endpoint", meilisearch.get_url()) %}
 
   {% do c1.depends.add_dependency(values.consts.meilisearch_container_name, "service_healthy") %}
@@ -62,7 +61,7 @@
   {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% do postgres.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% do redis.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
-  {% if values.cloudreve.enable_fts %}
+  {% if values.meilisearch.enabled %}
     {% do meilisearch.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
     {% do tika.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% endif %}
