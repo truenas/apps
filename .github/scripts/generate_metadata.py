@@ -67,16 +67,7 @@ GHCR_CONTAINERS_REPO = "ghcr.io/truenas/containers"
 IXSYSTEMS_IMAGE_EXCEPTIONS = {"truenas-webui"}
 
 RE_VAR_NAME = re.compile(r"^[a-z0-9_]+$")
-# Existing variable names that predate the naming rule
-VAR_NAME_EXCEPTIONS = {
-    "TZ",
-    "storageEntry",
-    "publicIpDnsProviderEntry",
-    "jenkinsJavaOpt",
-    "jenkinsOption",
-    "trustedProxy",
-    "extraParam",
-}
+VAR_NAME_EXCEPTIONS = {"TZ"}
 
 MEDIA_BASE_URL = "https://media.sys.truenas.net/apps"
 MAINTAINERS = [{"email": "dev@truenas.com", "name": "truenas", "url": "https://www.truenas.com/"}]
