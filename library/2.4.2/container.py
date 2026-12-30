@@ -30,6 +30,7 @@ from .ulimits import Ulimits
 from .validations import (
     valid_cap_or_raise,
     valid_cgroup_or_raise,
+    valid_fs_path_or_raise,
     valid_ipc_mode_or_raise,
     valid_mac_or_raise,
     valid_network_mode_or_raise,
@@ -38,6 +39,8 @@ from .validations import (
     valid_port_mode_or_raise,
     valid_pull_policy_or_raise,
 )
+
+PASSWD_PATH = "/etc/passwd"
 
 
 class Container:
@@ -49,6 +52,7 @@ class Container:
         self._build_image: str = ""
         self._pull_policy: str = ""
         self._user: str = ""
+        self._has_passwd_entry: bool = False
         self._tty: bool = False
         self._stdin_open: bool = False
         self._init: bool | None = None
@@ -168,6 +172,27 @@ class Container:
             if not isinstance(i, int) or i < 0:
                 raise RenderError(f"User/Group [{i}] is not valid")
         self._user = f"{user}:{group}"
+
+    def add_passwd_entry(self, name: str, home: str, shell: str = "/sbin/nologin"):
+        """
+        Gives the user of the container a name, for apps that look it up (eg ssh refuses to run without one).
+        It replaces the whole /etc/passwd, don't use it on images that switch to another of their users.
+        """
+        if not self._user:
+            raise RenderError("Expected [set_user] to be called before [add_passwd_entry]")
+        if not name or any(c in name for c in ":\n"):
+            raise RenderError(f"Name [{name}] is not valid for a passwd entry")
+        # ssh looks for .ssh in this home, not in $HOME
+        for path in (home, shell):
+            if any(c in valid_fs_path_or_raise(path) for c in ":\n"):
+                raise RenderError(f"Path [{path}] is not valid for a passwd entry")
+
+        entries = ["root:x:0:0:root:/root:/bin/sh"]
+        user, group = self._user.split(":")
+        if user != "0":
+            entries.append(f"{name}:x:{user}:{group}:{name}:{home}:{shell}")
+        self.configs.add(f"{self._name}-passwd", "\n".join(entries) + "\n", PASSWD_PATH)
+        self._has_passwd_entry = True
 
     def add_extra_host(self, host: str, ip: str):
         self._extra_hosts.add_host(host, ip)
@@ -341,6 +366,10 @@ class Container:
     def render(self) -> dict[str, Any]:
         if self._network_mode and self.networks.has_items():
             raise RenderError("Cannot set both [network_mode] and [networks]")
+
+        # Docker fails to start a container with both, with an error that doesn't tell the user what to do
+        if self._has_passwd_entry and (self._storage.is_defined(PASSWD_PATH) or self._tmpfs.is_defined(PASSWD_PATH)):
+            raise RenderError(f"Mount path [{PASSWD_PATH}] is already set by the app, remove it from the storage")
 
         result = {
             "image": self._image,

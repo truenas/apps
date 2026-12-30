@@ -67,6 +67,7 @@ def test_add_dep_missing_config(render, dep, config, match):
         ("solr", "solr_image", "solr", {"core": "core"}, True),
         ("chromadb", "chromadb_image", "ghcr.io/chroma-core/chroma", {}, True),
         ("tika", "tika_image", "apache/tika", {}, False),
+        ("gotenberg", "gotenberg_image", "gotenberg/gotenberg", {}, False),
         ("memcached", "memcached_image", "memcached", {}, False),
         ("guacd", "guacd_image", "guacamole/guacd", {}, False),
         (
@@ -154,6 +155,7 @@ def test_add_dep_default_image(mock_values, dep, image, repo, config, takes_perm
         ),
         pytest.param("chromadb", "7", {"data": _volume()}, True, "chromadb", id="add_chromadb_unsupported_repo"),
         pytest.param("tika", "7", {}, False, "tika", id="add_tika_unsupported_repo"),
+        pytest.param("gotenberg", "7", {}, False, "gotenberg", id="add_gotenberg_unsupported_repo"),
         pytest.param("memcached", "7", {}, False, "memcached", id="add_memcached_unsupported_repo"),
     ],
 )
@@ -1634,6 +1636,34 @@ def test_add_tika(mock_values):
         "--port",
         "10999",
     ]
+
+
+def test_add_gotenberg(mock_values):
+    mock_values["images"]["gotenberg_image"] = {"repository": "gotenberg/gotenberg", "tag": "8.40.0"}
+    mock_values["run_as"] = {"user": 1000, "group": 1001}
+    render = Render(mock_values)
+    c1 = render.add_container("test_container", "test_image")
+    c1.healthcheck.disable()
+    gotenberg = render.deps.gotenberg("gotenberg_container", {"port": 10999})
+    assert gotenberg.get_url() == "http://gotenberg_container:10999"
+    output = render.render()
+    service = output["services"]["gotenberg_container"]
+    assert "devices" not in service
+    assert service["image"] == "gotenberg/gotenberg:8.40.0"
+    assert service["user"] == "1000:1001"
+    assert service["stop_grace_period"] == "60s"
+    assert service["environment"]["HOME"] == "/tmp"
+    assert service["environment"]["API_PORT"] == "10999"
+    assert service["healthcheck"]["test"][:2] == ["CMD", "curl"]
+    assert service["healthcheck"]["test"][-1] == "http://127.0.0.1:10999/health"
+
+
+def test_add_gotenberg_defaults(mock_values):
+    mock_values["images"]["gotenberg_image"] = {"repository": "gotenberg/gotenberg", "tag": "8.40.0"}
+    render = Render(mock_values)
+    gotenberg = render.deps.gotenberg("gotenberg_container", {})
+    assert gotenberg.get_url() == "http://gotenberg_container:3000"
+    assert render.render()["services"]["gotenberg_container"]["user"] == "568:568"
 
 
 def test_add_memcached(mock_values):

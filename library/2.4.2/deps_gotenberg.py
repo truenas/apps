@@ -22,7 +22,7 @@ class GotenbergContainer(DepContainer):
         self._config = config
 
         self.set_user(*self._get_run_as())
-        # Chromium needs a writable home, a user without a passwd entry gets "/"
+        # A user without a passwd entry gets "/" as home, which is not writable
         self.environment.add_env("HOME", "/tmp")
         self.environment.add_env("API_PORT", self.get_port())
         self.healthcheck.set_test("curl", {"port": self.get_port(), "path": "/health"})

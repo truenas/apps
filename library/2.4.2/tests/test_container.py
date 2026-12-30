@@ -97,6 +97,70 @@ def test_invalid_user(c1):
         c1.set_user(-100, 1000)
 
 
+@pytest.mark.parametrize(
+    "user, kwargs, expected",
+    [
+        pytest.param(
+            568, {}, "root:x:0:0:root:/root:/bin/sh\ngit:x:568:1001:git:/data:/sbin/nologin\n", id="default_shell"
+        ),
+        pytest.param(
+            568,
+            {"shell": "/bin/sh"},
+            "root:x:0:0:root:/root:/bin/sh\ngit:x:568:1001:git:/data:/bin/sh\n",
+            id="custom_shell",
+        ),
+        pytest.param(0, {}, "root:x:0:0:root:/root:/bin/sh\n", id="root"),
+    ],
+)
+def test_add_passwd_entry(render, c1, user, kwargs, expected):
+    c1.set_user(user, 1001)
+    c1.add_passwd_entry("git", home="/data", **kwargs)
+    output = render.render()
+    assert output["configs"]["test_container-passwd"]["content"] == expected
+    assert output["services"]["test_container"]["configs"] == [
+        {"source": "test_container-passwd", "target": "/etc/passwd"}
+    ]
+
+
+def test_add_passwd_entry_without_user(c1):
+    with pytest.raises(RenderError, match=r"Expected \[set_user\] to be called before \[add_passwd_entry\]"):
+        c1.add_passwd_entry("git", home="/data")
+
+
+@pytest.mark.parametrize(
+    "name, home, match",
+    [
+        pytest.param("", "/data", r"Name \[\] is not valid for a passwd entry", id="empty_name"),
+        pytest.param("a:b", "/data", r"Name \[a:b\] is not valid for a passwd entry", id="colon_in_name"),
+        pytest.param("git", "/a:b", r"Path \[/a:b\] is not valid for a passwd entry", id="colon_in_home"),
+        pytest.param("git", "data", r"Path \[data\] must start with /", id="relative_home"),
+    ],
+)
+def test_add_passwd_entry_invalid(c1, name, home, match):
+    c1.set_user(568, 568)
+    with pytest.raises(RenderError, match=match):
+        c1.add_passwd_entry(name, home=home)
+
+
+@pytest.mark.parametrize("storage_first", [True, False])
+@pytest.mark.parametrize(
+    "storage",
+    [
+        {"type": "host_path", "host_path_config": {"path": "/mnt/test/passwd"}},
+        {"type": "tmpfs", "tmpfs_config": {"size": 1}},
+    ],
+)
+def test_add_passwd_entry_with_mounted_passwd(render, c1, storage, storage_first):
+    c1.set_user(568, 568)
+    if storage_first:
+        c1.add_storage("/etc/passwd", storage)
+    c1.add_passwd_entry("git", home="/data")
+    if not storage_first:
+        c1.add_storage("/etc/passwd", storage)
+    with pytest.raises(RenderError, match=r"Mount path \[/etc/passwd\] is already set by the app"):
+        render.render()
+
+
 def test_add_group(render, c1):
     c1.add_group(1000)
     c1.add_group("video")
