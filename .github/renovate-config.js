@@ -24,6 +24,15 @@ module.exports = {
   // https://docs.renovatebot.com/self-hosted-configuration/#allowedcommands
   // TODO: Restrict this.
   allowedCommands: ["^.*"],
+  // https://docs.renovatebot.com/configuration-options/#hostrules
+  hostRules: [
+    {
+      // Renovate has no default rate limit for ghcr.io, and a single 429 can abort the whole run.
+      // Default is the catch-all for any host of 16.
+      matchHost: "ghcr.io",
+      maxRequestsPerSecond: 10,
+    },
+  ],
   enabledManagers: ["custom.regex", "github-actions"],
   customManagers: [
     {
