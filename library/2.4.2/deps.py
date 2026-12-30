@@ -6,6 +6,7 @@ if TYPE_CHECKING:
 from .deps_chromadb import ChromaConfig, ChromaContainer
 from .deps_cron import CronConfig, CronContainer
 from .deps_elastic import ElasticConfig, ElasticSearchContainer
+from .deps_gotenberg import GotenbergConfig, GotenbergContainer
 from .deps_guacd import GuacdConfig, GuacdContainer
 from .deps_mariadb import MariadbConfig, MariadbContainer
 from .deps_meilisearch import MeiliConfig, MeilisearchContainer
@@ -48,6 +49,9 @@ class Deps:
 
     def tika(self, name: str, config: TikaConfig):
         return TikaContainer(self._render_instance, name, config)
+
+    def gotenberg(self, name: str, config: GotenbergConfig):
+        return GotenbergContainer(self._render_instance, name, config)
 
     def memcached(self, name: str, config: MemcachedConfig):
         return MemcachedContainer(self._render_instance, name, config)
