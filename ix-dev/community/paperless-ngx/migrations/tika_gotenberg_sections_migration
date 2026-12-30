@@ -1,0 +1,34 @@
+#!/usr/bin/python3
+
+import os
+import sys
+
+import yaml
+
+
+def migrate(values):
+    paperless = values["paperless"]
+
+    envs = {"paperless": [], "tika": [], "gotenberg": []}
+    for env in paperless["additional_envs"]:
+        envs[env.pop("container")].append(env)
+
+    paperless["additional_envs"] = envs["paperless"]
+    values["enable_tika_gotenberg"] = paperless.pop("enable_tika_gotenberg")
+    values["tika"] = {"additional_envs": envs["tika"]}
+    values["gotenberg"] = {
+        # Not set when Tika and Gotenberg were never enabled
+        "chromium_disable_javascript": paperless.pop("gotenberg_chromium_disable_javascript", True),
+        "chromium_allow_list_regex": paperless.pop("gotenberg_chromium_allow_list_regex", "^file:///tmp/.*"),
+        "additional_envs": envs["gotenberg"],
+    }
+    return values
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        exit(1)
+
+    if os.path.exists(sys.argv[1]):
+        with open(sys.argv[1]) as f:
+            print(yaml.dump(migrate(yaml.safe_load(f.read()))))
