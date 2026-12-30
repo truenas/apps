@@ -1,0 +1,31 @@
+#!/usr/bin/python3
+
+import os
+import secrets
+import sys
+
+import yaml
+
+
+def migrate(values):
+    creds = {"CREDS_KEY": "", "CREDS_IV": ""}
+    additional_envs = []
+    for env in values["librechat"]["additional_envs"]:
+        if env["name"] in creds:
+            creds[env["name"]] = env.get("value")
+        else:
+            additional_envs.append(env)
+
+    values["librechat"]["additional_envs"] = additional_envs
+    values["librechat"]["creds_key"] = creds["CREDS_KEY"] or secrets.token_hex(32)
+    values["librechat"]["creds_iv"] = creds["CREDS_IV"] or secrets.token_hex(16)
+    return values
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        exit(1)
+
+    if os.path.exists(sys.argv[1]):
+        with open(sys.argv[1]) as f:
+            print(yaml.dump(migrate(yaml.safe_load(f.read()))))
