@@ -1,0 +1,99 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+
+{% set url = tpl.funcs.url_to_dict(values.solidtime.app_url, true) %}
+
+{% set solidtime_net = tpl.networks.create_internal("solidtime-net") %}
+
+{% set c1 = tpl.add_container(values.consts.solidtime_container_name, "image") %}
+{% set scheduler = tpl.add_container(values.consts.scheduler_container_name, "image") %}
+{% set worker = tpl.add_container(values.consts.worker_container_name, "image") %}
+{% set init = tpl.add_container(values.consts.init_container_name, "image") %}
+
+{% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
+{% set perms_config = {"uid": values.consts.run_as_user, "gid": values.consts.run_as_group, "mode": "check"} %}
+
+{% set pg_config = dict(values.postgres, user=values.consts.db_user, database=values.consts.db_name) %}
+{% set postgres = tpl.deps.postgres(values.consts.postgres_container_name, pg_config, perm_container) %}
+{% do postgres.add_network(solidtime_net) %}
+
+{# Renders the PDF exports #}
+{% set gotenberg = tpl.deps.gotenberg(values.consts.gotenberg_container_name, values.gotenberg) %}
+{% do gotenberg.add_network(solidtime_net) %}
+
+{% for c in [c1, scheduler, worker, init] %}
+  {% do c.add_network(solidtime_net) %}
+  {# The image only works as the user it was built with, it writes next to its code on startup #}
+  {% do c.set_user(values.consts.run_as_user, values.consts.run_as_group) %}
+
+  {% do c.environment.add_env("APP_URL", values.solidtime.app_url.rstrip("/")) %}
+  {% do c.environment.add_env("APP_FORCE_HTTPS", url.scheme == "https") %}
+  {% do c.environment.add_env("APP_KEY", values.solidtime.app_key) %}
+  {% do c.environment.add_env("APP_ENABLE_REGISTRATION", values.solidtime.registration) %}
+  {% do c.environment.add_env("SUPER_ADMINS", values.solidtime.super_admins | join(",")) %}
+  {% do c.environment.add_env("TRUSTED_PROXIES", values.solidtime.trusted_proxies | join(",")) %}
+
+  {% do c.environment.add_env("DB_CONNECTION", "pgsql") %}
+  {% do c.environment.add_env("DB_HOST", values.consts.postgres_container_name) %}
+  {% do c.environment.add_env("DB_PORT", postgres.get_port()) %}
+  {% do c.environment.add_env("DB_DATABASE", values.consts.db_name) %}
+  {% do c.environment.add_env("DB_USERNAME", values.consts.db_user) %}
+  {% do c.environment.add_env("DB_PASSWORD", values.postgres.password) %}
+
+  {% do c.environment.add_env("QUEUE_CONNECTION", "database") %}
+  {% do c.environment.add_env("GOTENBERG_URL", gotenberg.get_url()) %}
+  {% do c.environment.add_env("LOG_CHANNEL", "stderr") %}
+  {# Every container clears and rebuilds the views on startup, keep them out of the shared storage #}
+  {% do c.environment.add_env("VIEW_COMPILED_PATH", "/tmp/views") %}
+  {% do c.environment.add_user_envs(values.solidtime.additional_envs) %}
+
+  {% do c.add_storage(values.consts.storage_path, values.storage.data) %}
+  {% for store in values.storage.additional_storage %}
+    {% do c.add_storage(store.mount_path, store) %}
+  {% endfor %}
+{% endfor %}
+
+{# The mounted storage starts empty, and the API (used by the web UI too) fails without the keys.
+   Users can't create API tokens without the client. The keys go last, so a failed first run is retried #}
+{% do init.setup_as_helper(disable_network=false) %}
+{% do init.depends.add_dependency(values.consts.postgres_container_name, "service_healthy") %}
+{% do init.set_entrypoint(["sh", "-c"]) %}
+{% do init.set_command([" && ".join([
+  "mkdir -p storage/app/public storage/logs storage/framework/cache/data storage/framework/sessions",
+  "php artisan migrate --force",
+  "{ [ -f storage/oauth-private.key ] || { php artisan passport:client --personal --name=API --provider=users && php artisan passport:keys; }; }",
+])]) %}
+
+{# The web server binary has this as a file capability and does not start without it #}
+{% do c1.add_caps(["NET_BIND_SERVICE"]) %}
+{% do c1.healthcheck.set_test("curl", {"port": values.consts.internal_web_port, "path": "/health-check/up"}) %}
+{% do c1.environment.add_env("CONTAINER_MODE", "http") %}
+{% do c1.depends.add_dependency(values.consts.init_container_name, "service_completed_successfully") %}
+{% do c1.depends.add_dependency(values.consts.gotenberg_container_name, "service_healthy") %}
+{% do c1.add_port(values.network.web_port, {"container_port": values.consts.internal_web_port}) %}
+
+{# They also clear the shared cache on startup, so start them one at a time #}
+{% do scheduler.healthcheck.set_custom_test(["CMD", "healthcheck"]) %}
+{% do scheduler.environment.add_env("CONTAINER_MODE", "scheduler") %}
+{% do scheduler.depends.add_dependency(values.consts.solidtime_container_name, "service_healthy") %}
+
+{% do worker.healthcheck.set_custom_test(["CMD", "healthcheck"]) %}
+{% do worker.environment.add_env("CONTAINER_MODE", "worker") %}
+{% do worker.environment.add_env("WORKER_COMMAND", "php /var/www/html/artisan queue:work") %}
+{% do worker.depends.add_dependency(values.consts.scheduler_container_name, "service_healthy") %}
+
+{% do perm_container.add_or_skip_action("data", values.storage.data, perms_config) %}
+{% for store in values.storage.additional_storage %}
+  {% do perm_container.add_or_skip_action(store.mount_path, store, perms_config) %}
+{% endfor %}
+
+{% if perm_container.has_actions() %}
+  {% do perm_container.activate() %}
+  {% do init.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do postgres.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+{% endif %}
+
+{# Only the hostname of the app url is accepted #}
+{% set port = url.port or (443 if url.scheme == "https" else 80) %}
+{% do tpl.portals.add(values.network.web_port, {"scheme": url.scheme, "host": url.host, "port": port}) %}
+
+{{ tpl.render() | tojson }}
