@@ -3,6 +3,8 @@
 {% set c1 = tpl.add_container(values.consts.esphome_container_name, "image") %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
+{# Its serial port permission error looks up the user's name and crashes without a passwd entry #}
+{% do c1.add_passwd_entry("esphome", home="/") %}
 {% do c1.add_caps(["NET_RAW", "SETUID"]) %}
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
@@ -24,6 +26,8 @@
   {% do c1.add_port(port) %}
 {% endfor %}
 
+{# dialout group for usb devices #}
+{% if values.esphome.devices %}{% do c1.add_group(20) %}{% endif %}
 {% for device in values.esphome.devices %}
   {% do c1.devices.add_device(device.host_device, device.container_device) %}
 {% endfor %}
