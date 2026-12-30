@@ -177,6 +177,8 @@ class Container:
         """
         Gives the user of the container a name, for apps that look it up (eg ssh refuses to run without one).
         It replaces the whole /etc/passwd, don't use it on images that switch to another of their users.
+
+        Docker also sets $HOME to home, unless the image or the app sets it. Without an entry it is "/".
         """
         if not self._user:
             raise RenderError("Expected [set_user] to be called before [add_passwd_entry]")
@@ -184,8 +186,11 @@ class Container:
             raise RenderError(f"Name [{name}] is not valid for a passwd entry")
         # ssh looks for .ssh in this home, not in $HOME
         for path in (home, shell):
-            if any(c in valid_fs_path_or_raise(path) for c in ":\n"):
+            if any(c in path for c in ":\n"):
                 raise RenderError(f"Path [{path}] is not valid for a passwd entry")
+        if home != "/":
+            valid_fs_path_or_raise(home)
+        valid_fs_path_or_raise(shell)
 
         entries = ["root:x:0:0:root:/root:/bin/sh"]
         user, group = self._user.split(":")

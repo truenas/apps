@@ -122,6 +122,13 @@ def test_add_passwd_entry(render, c1, user, kwargs, expected):
     ]
 
 
+def test_add_passwd_entry_with_root_dir_as_home(render, c1):
+    c1.set_user(568, 568)
+    c1.add_passwd_entry("git", home="/")
+    content = render.render()["configs"]["test_container-passwd"]["content"]
+    assert content.endswith("git:x:568:568:git:/:/sbin/nologin\n")
+
+
 def test_add_passwd_entry_without_user(c1):
     with pytest.raises(RenderError, match=r"Expected \[set_user\] to be called before \[add_passwd_entry\]"):
         c1.add_passwd_entry("git", home="/data")
