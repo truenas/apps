@@ -19,7 +19,6 @@
 {# Renders the PDF exports #}
 {% set gotenberg = tpl.deps.gotenberg(values.consts.gotenberg_container_name, values.gotenberg) %}
 {% do gotenberg.add_network(solidtime_net) %}
-{% do gotenberg.environment.add_user_envs(values.gotenberg.additional_envs) %}
 
 {% for c in [c1, scheduler, worker, init] %}
   {% do c.add_network(solidtime_net) %}
@@ -53,16 +52,19 @@
   {% endfor %}
 {% endfor %}
 
-{# The mounted storage starts empty, and the API (used by the web UI too) fails without the keys #}
+{# The mounted storage starts empty, and the API (used by the web UI too) fails without the keys.
+   Users can't create API tokens without the client. The keys go last, so a failed first run is retried #}
 {% do init.setup_as_helper(disable_network=false) %}
 {% do init.depends.add_dependency(values.consts.postgres_container_name, "service_healthy") %}
 {% do init.set_entrypoint(["sh", "-c"]) %}
 {% do init.set_command([" && ".join([
   "mkdir -p storage/app/public storage/logs storage/framework/cache/data storage/framework/sessions",
-  "{ [ -f storage/oauth-private.key ] || php artisan passport:keys; }",
   "php artisan migrate --force",
+  "{ [ -f storage/oauth-private.key ] || { php artisan passport:client --personal --name=API --provider=users && php artisan passport:keys; }; }",
 ])]) %}
 
+{# The web server binary has this as a file capability and does not start without it #}
+{% do c1.add_caps(["NET_BIND_SERVICE"]) %}
 {% do c1.healthcheck.set_test("curl", {"port": values.consts.internal_web_port, "path": "/health-check/up"}) %}
 {% do c1.environment.add_env("CONTAINER_MODE", "http") %}
 {% do c1.depends.add_dependency(values.consts.init_container_name, "service_completed_successfully") %}
