@@ -1,6 +1,10 @@
 {% set tpl = ix_lib.base.render.Render(values) %}
 
-{% set url = tpl.funcs.url_to_dict(values.excalidash.app_url, true) %}
+{% set url = tpl.funcs.url_to_dict(values.excalidash.app_urls[0], true) %}
+{% set app_urls = namespace(x=[]) %}
+{% for app_url in values.excalidash.app_urls %}
+  {% do app_urls.x.append(app_url.rstrip("/")) %}
+{% endfor %}
 
 {% set excalidash_net = tpl.networks.create_internal("excalidash-net") %}
 
@@ -26,7 +30,7 @@
 {% do backend.environment.add_env("PORT", values.consts.backend_port) %}
 {% do backend.environment.add_env("DATABASE_PROVIDER", "postgresql") %}
 {% do backend.environment.add_env("DATABASE_URL", postgres.get_url("postgresql")) %}
-{% do backend.environment.add_env("FRONTEND_URL", values.excalidash.app_url.rstrip("/")) %}
+{% do backend.environment.add_env("FRONTEND_URL", app_urls.x | join(",")) %}
 {# The frontend is always the first hop #}
 {% do backend.environment.add_env("TRUST_PROXY", values.excalidash.trusted_proxy_hops + 1) %}
 {% do backend.environment.add_env("JWT_SECRET", values.excalidash.jwt_secret) %}
