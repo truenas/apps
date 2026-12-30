@@ -1,6 +1,8 @@
 groups:
   - name: Paperless-ngx Configuration
     description: Configure Paperless-ngx
+  - name: Tika and Gotenberg Configuration
+    description: Configure Tika and Gotenberg for Paperless-ngx
   - name: Postgres Configuration
     description: Configure Postgres for Paperless-ngx
   - name: Redis Configuration
@@ -80,32 +82,6 @@ questions:
           schema:
             type: boolean
             default: true
-        - variable: enable_tika_gotenberg
-          label: Enable Tika and Gotenberg
-          description: |
-            Enable Tika and Gotenberg feature for Paperless-ngx.</br>
-            When enabled, Paperless can parse "Office" documents and E-Mails (such as ".doc", ".xlsx", ".odt" and ".eml")
-          schema:
-            type: boolean
-            default: true
-        - variable: gotenberg_chromium_disable_javascript
-          label: Gotenberg Chromium Disable Javascript
-          description: |
-            Disable Javascript in Chromium.</br>
-            When enabled, Gotenberg will not execute Javascript in Chromium.
-          schema:
-            show_if: [["enable_tika_gotenberg", "=", true]]
-            type: boolean
-            default: true
-        - variable: gotenberg_chromium_allow_list_regex
-          label: Gotenberg Chromium Allow List Regex
-          description: |
-            Allow List of URLs that Gotenberg will allow to be rendered.</br>
-            When empty, Gotenberg will allow all URLs to be rendered.
-          schema:
-            show_if: [["enable_tika_gotenberg", "=", true]]
-            type: string
-            default: "^file:///tmp/.*"
         - variable: additional_envs
           label: Additional Environment Variables
           schema:
@@ -117,18 +93,89 @@ questions:
                 schema:
                   type: dict
                   attrs:
-                    - variable: container
-                      label: Container
+                    - variable: name
+                      label: Name
                       schema:
                         type: string
                         required: true
-                        enum:
-                          - value: paperless
-                            description: paperless
-                          - value: gotenberg
-                            description: gotenberg
-                          - value: tika
-                            description: tika
+                    - variable: value
+                      label: Value
+                      schema:
+                        type: string
+
+  - variable: enable_tika_gotenberg
+    label: Enable Tika and Gotenberg
+    description: |
+      Enable Tika and Gotenberg feature for Paperless-ngx.</br>
+      When enabled, Paperless can parse "Office" documents and E-Mails (such as ".doc", ".xlsx", ".odt" and ".eml")
+    group: Tika and Gotenberg Configuration
+    schema:
+      type: boolean
+      default: true
+
+  - variable: tika
+    label: Tika
+    group: Tika and Gotenberg Configuration
+    schema:
+      type: dict
+      show_if: [["enable_tika_gotenberg", "=", true]]
+      attrs:
+        - variable: additional_envs
+          label: Additional Environment Variables
+          schema:
+            type: list
+            default: []
+            items:
+              - variable: env
+                label: Environment Variable
+                schema:
+                  type: dict
+                  attrs:
+                    - variable: name
+                      label: Name
+                      schema:
+                        type: string
+                        required: true
+                    - variable: value
+                      label: Value
+                      schema:
+                        type: string
+
+  - variable: gotenberg
+    label: Gotenberg
+    group: Tika and Gotenberg Configuration
+    schema:
+      type: dict
+      show_if: [["enable_tika_gotenberg", "=", true]]
+      attrs:
+        - variable: chromium_disable_javascript
+          label: Chromium Disable Javascript
+          description: |
+            Disable Javascript in Chromium.</br>
+            When enabled, Gotenberg will not execute Javascript in Chromium.
+          schema:
+            type: boolean
+            default: true
+        - variable: chromium_allow_list_regex
+          label: Chromium Allow List Regex
+          description: |
+            Allow List of URLs that Gotenberg will allow to be rendered.</br>
+            When empty, Gotenberg will allow all URLs to be rendered.
+          schema:
+            type: string
+            default: "^file:///tmp/.*"
+        - variable: additional_envs
+          label: Additional Environment Variables
+          description: See https://gotenberg.dev/docs/configuration for available environment variables.
+          schema:
+            type: list
+            default: []
+            items:
+              - variable: env
+                label: Environment Variable
+                schema:
+                  type: dict
+                  attrs:
                     - variable: name
                       label: Name
                       schema:
