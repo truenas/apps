@@ -1,5 +1,5 @@
 import re
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING
 import urllib.parse
 
 if TYPE_CHECKING:
@@ -8,13 +8,13 @@ if TYPE_CHECKING:
 
 
 from .container import Container
-from .deps_container import DepContainer, UpgradeDepends, require_keys
+from .deps_container import DepConfig, DepContainer, UpgradeDepends, require_keys
 from .deps_perms import PermsContainer
 from .error import RenderError
 from .literals import MongodbUrlVariant
 
 
-class MongoDBConfig(TypedDict):
+class MongoDBConfig(DepConfig):
     image_selector: str
     user: str
     password: str
@@ -41,7 +41,7 @@ class MongoDBContainer(DepContainer):
     def __init__(self, render_instance: "Render", name: str, config: MongoDBConfig, perms_instance: PermsContainer):
         require_keys("mongodb", config, ("image_selector", "user", "password", "database", "data"))
         image = config["image_selector"]
-        super().__init__(render_instance, "mongodb", name, image, SUPPORTED_REPOS)
+        super().__init__(render_instance, "mongodb", name, image, SUPPORTED_REPOS, config)
         self._config = config
 
         target_major_version = self._get_target_version(image)

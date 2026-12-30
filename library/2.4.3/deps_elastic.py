@@ -1,15 +1,15 @@
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import TYPE_CHECKING, NotRequired
 
 if TYPE_CHECKING:
     from .render import Render
     from .storage import IxStorage
 
 
-from .deps_container import DepContainer, require_keys
+from .deps_container import DepConfig, DepContainer, require_keys
 from .deps_perms import PermsContainer
 
 
-class ElasticConfig(TypedDict):
+class ElasticConfig(DepConfig):
     image_selector: NotRequired[str]
     password: str
     node_name: str
@@ -25,7 +25,7 @@ class ElasticSearchContainer(DepContainer):
     def __init__(self, render_instance: "Render", name: str, config: ElasticConfig, perms_instance: PermsContainer):
         require_keys("elasticsearch", config, ("password", "node_name", "data"))
         image = config.get("image_selector") or "elastic_search_image"
-        super().__init__(render_instance, "elasticsearch", name, image, SUPPORTED_REPOS)
+        super().__init__(render_instance, "elasticsearch", name, image, SUPPORTED_REPOS, config)
         self._config = config
 
         self.set_user(1000, 1000)

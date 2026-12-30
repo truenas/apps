@@ -1,13 +1,13 @@
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import TYPE_CHECKING, NotRequired
 
 if TYPE_CHECKING:
     from .render import Render
 
 
-from .deps_container import DepContainer
+from .deps_container import DepConfig, DepContainer
 
 
-class GotenbergConfig(TypedDict):
+class GotenbergConfig(DepConfig):
     image_selector: NotRequired[str]
     port: NotRequired[int]
 
@@ -18,7 +18,7 @@ SUPPORTED_REPOS = ["gotenberg/gotenberg"]
 class GotenbergContainer(DepContainer):
     def __init__(self, render_instance: "Render", name: str, config: GotenbergConfig):
         image = config.get("image_selector") or "gotenberg_image"
-        super().__init__(render_instance, "gotenberg", name, image, SUPPORTED_REPOS)
+        super().__init__(render_instance, "gotenberg", name, image, SUPPORTED_REPOS, config)
         self._config = config
 
         self.set_user(*self._get_run_as())

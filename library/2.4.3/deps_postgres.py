@@ -1,5 +1,5 @@
 import re
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import TYPE_CHECKING, NotRequired
 import urllib.parse
 
 if TYPE_CHECKING:
@@ -8,14 +8,14 @@ if TYPE_CHECKING:
 
 
 from .container import Container
-from .deps_container import DepContainer, UpgradeDepends, require_keys
+from .deps_container import DepConfig, DepContainer, UpgradeDepends, require_keys
 from .deps_perms import PermsContainer
 from .error import RenderError
 from .literals import PostgresUrlVariant
 from .validations import valid_port_or_raise
 
 
-class PostgresConfig(TypedDict):
+class PostgresConfig(DepConfig):
     image_selector: str
     user: str
     password: str
@@ -120,7 +120,7 @@ class PostgresContainer(DepContainer):
     def __init__(self, render_instance: "Render", name: str, config: PostgresConfig, perms_instance: PermsContainer):
         require_keys("postgres", config, ("image_selector", "user", "password", "database", "data"))
         image = config["image_selector"]
-        super().__init__(render_instance, "postgres", name, image, SUPPORTED_REPOS)
+        super().__init__(render_instance, "postgres", name, image, SUPPORTED_REPOS, config)
         self._config = config
 
         port = valid_port_or_raise(self.get_port())

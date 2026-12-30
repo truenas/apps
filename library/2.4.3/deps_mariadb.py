@@ -1,18 +1,18 @@
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import TYPE_CHECKING, NotRequired
 import urllib.parse
 
 if TYPE_CHECKING:
     from .render import Render
     from .storage import IxStorage
 
-from .deps_container import DepContainer, require_keys
+from .deps_container import DepConfig, DepContainer, require_keys
 from .deps_perms import PermsContainer
 from .error import RenderError
 from .literals import MariadbUrlVariant
 from .validations import valid_port_or_raise
 
 
-class MariadbConfig(TypedDict):
+class MariadbConfig(DepConfig):
     image_selector: NotRequired[str]
     user: str
     password: str
@@ -30,7 +30,7 @@ class MariadbContainer(DepContainer):
     def __init__(self, render_instance: "Render", name: str, config: MariadbConfig, perms_instance: PermsContainer):
         require_keys("mariadb", config, ("user", "password", "database", "data"))
         image = config.get("image_selector") or "mariadb_image"
-        super().__init__(render_instance, "mariadb", name, image, SUPPORTED_REPOS)
+        super().__init__(render_instance, "mariadb", name, image, SUPPORTED_REPOS, config)
         self._config = config
 
         port = valid_port_or_raise(self.get_port())

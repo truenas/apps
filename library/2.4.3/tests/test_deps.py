@@ -93,6 +93,56 @@ def test_add_dep_default_image(mock_values, dep, image, repo, config, takes_perm
     assert output["services"]["dep_container"]["image"] == f"{repo}:1.0.0"
 
 
+DB_CONFIG = {"user": "user", "password": "pass", "database": "db"}
+
+
+@pytest.mark.parametrize(
+    "dep, repo, tag, config, takes_perms",
+    [
+        ("postgres", "postgres", "18.0-trixie", DB_CONFIG, True),
+        ("mongodb", "mongo", "8.3.18", DB_CONFIG, True),
+        ("mariadb", "mariadb", "1.0.0", DB_CONFIG, True),
+        ("redis", "valkey/valkey", "1.0.0", {"password": "pass"}, True),
+        ("meilisearch", "getmeili/meilisearch", "1.0.0", {"master_key": "key"}, True),
+        ("elasticsearch", "elasticsearch", "1.0.0", {"password": "pass", "node_name": "node"}, True),
+        ("solr", "solr", "1.0.0", {"core": "core"}, True),
+        ("chromadb", "ghcr.io/chroma-core/chroma", "1.0.0", {}, True),
+        ("tika", "apache/tika", "1.0.0", {}, False),
+        ("gotenberg", "gotenberg/gotenberg", "1.0.0", {}, False),
+        ("memcached", "memcached", "1.0.0", {}, False),
+        ("guacd", "guacamole/guacd", "1.0.0", {}, False),
+        (
+            "cron",
+            "ghcr.io/truenas/containers/cron",
+            "1.0.0",
+            {"tasks": [{"schedule": "* * * * *", "command": "true"}]},
+            False,
+        ),
+    ],
+)
+def test_add_dep_additional_envs(mock_values, dep, repo, tag, config, takes_perms):
+    mock_values["images"]["dep_image"] = {"repository": repo, "tag": tag}
+    render = Render(mock_values)
+    config = {**config, "image_selector": "dep_image", "additional_envs": [{"name": "USER_ENV", "value": "value"}]}
+    args = [{**config, "data": _volume()}, render.deps.perms("perms_container")] if takes_perms else [config]
+    getattr(render.deps, dep)("dep_container", *args)
+    services = render.render()["services"]
+    assert services["dep_container"]["environment"]["USER_ENV"] == "value"
+    # The upgrade containers of the databases don't get them
+    assert [name for name, s in services.items() if "USER_ENV" in s.get("environment", {})] == ["dep_container"]
+
+
+@pytest.mark.parametrize("name", ["API_PORT", "APP_ENV"])
+def test_add_dep_additional_envs_cannot_override(mock_values, name):
+    mock_values["images"]["gotenberg_image"] = {"repository": "gotenberg/gotenberg", "tag": "8.40.0"}
+    render = Render(mock_values)
+    gotenberg = render.deps.gotenberg("gotenberg_container", {"additional_envs": [{"name": name, "value": "value"}]})
+    # The app adds its own after the lib has added the user's
+    gotenberg.environment.add_env("APP_ENV", "app")
+    with pytest.raises(RenderError, match=rf"\[{name}\] is already defined from the application developer"):
+        render.render()
+
+
 # name is how the dependency calls itself in the error
 @pytest.mark.parametrize(
     "dep, tag, config, takes_perms, name",

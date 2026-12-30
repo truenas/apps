@@ -1,15 +1,15 @@
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import TYPE_CHECKING, NotRequired
 
 if TYPE_CHECKING:
     from .render import Render
     from .storage import IxStorage
 
 
-from .deps_container import DepContainer, require_keys
+from .deps_container import DepConfig, DepContainer, require_keys
 from .deps_perms import PermsContainer
 
 
-class ChromaConfig(TypedDict):
+class ChromaConfig(DepConfig):
     image_selector: NotRequired[str]
     port: NotRequired[int]
     data: "IxStorage"
@@ -23,7 +23,7 @@ class ChromaContainer(DepContainer):
     def __init__(self, render_instance: "Render", name: str, config: ChromaConfig, perms_instance: PermsContainer):
         require_keys("chromadb", config, ("data",))
         image = config.get("image_selector") or "chromadb_image"
-        super().__init__(render_instance, "chromadb", name, image, SUPPORTED_REPOS)
+        super().__init__(render_instance, "chromadb", name, image, SUPPORTED_REPOS, config)
         self._config = config
 
         user, group = self._get_run_as()

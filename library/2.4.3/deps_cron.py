@@ -4,7 +4,7 @@ if TYPE_CHECKING:
     from .render import Render
 
 
-from .deps_container import DepContainer
+from .deps_container import DepConfig, DepContainer
 from .error import RenderError
 
 
@@ -13,7 +13,7 @@ class TasksConfig(TypedDict):
     command: str
 
 
-class CronConfig(TypedDict):
+class CronConfig(DepConfig):
     image_selector: NotRequired[str]
     tasks: list[TasksConfig]
 
@@ -24,7 +24,7 @@ SUPPORTED_REPOS = ["ixsystems/cron", "ghcr.io/truenas/containers/cron"]
 class CronContainer(DepContainer):
     def __init__(self, render_instance: "Render", name: str, config: CronConfig):
         image = config.get("image_selector") or "cron_image"
-        super().__init__(render_instance, "cron", name, image, SUPPORTED_REPOS)
+        super().__init__(render_instance, "cron", name, image, SUPPORTED_REPOS, config)
         self._config = config
 
         self.set_user(*self._get_run_as())

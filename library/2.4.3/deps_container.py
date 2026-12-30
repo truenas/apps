@@ -1,5 +1,5 @@
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
 if TYPE_CHECKING:
     from .render import Render
@@ -8,6 +8,12 @@ from .container import Container
 from .depends import Depends
 from .error import RenderError
 from .literals import DependCondition
+
+
+class DepConfig(TypedDict):
+    """The keys every dependency supports"""
+
+    additional_envs: NotRequired[Sequence[Mapping[str, Any]]]
 
 
 def require_keys(dep: str, config: Mapping[str, Any], keys: Sequence[str]):
@@ -32,7 +38,15 @@ class UpgradeDepends(Depends):
 class DepContainer(Container):
     """A container of a known dependency, it registers itself to the render instance"""
 
-    def __init__(self, render_instance: "Render", dep: str, name: str, image: str, supported_repos: Sequence[str]):
+    def __init__(
+        self,
+        render_instance: "Render",
+        dep: str,
+        name: str,
+        image: str,
+        supported_repos: Sequence[str],
+        config: DepConfig,
+    ):
         super().__init__(render_instance, name.strip(), image)
 
         self._repo: str = render_instance.values["images"][image]["repository"]
@@ -45,6 +59,7 @@ class DepContainer(Container):
 
         self.remove_devices()
         self.set_grace_period(60)
+        self.environment.add_user_envs(config.get("additional_envs") or [])
 
     def _get_run_as(self) -> tuple[int, int]:
         user, group = 568, 568

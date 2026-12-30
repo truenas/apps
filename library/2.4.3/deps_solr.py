@@ -1,15 +1,15 @@
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import TYPE_CHECKING, NotRequired
 
 if TYPE_CHECKING:
     from .render import Render
     from .storage import IxStorage
 
 
-from .deps_container import DepContainer, require_keys
+from .deps_container import DepConfig, DepContainer, require_keys
 from .deps_perms import PermsContainer
 
 
-class SolrConfig(TypedDict):
+class SolrConfig(DepConfig):
     image_selector: NotRequired[str]
     core: str
     modules: NotRequired[list[str]]
@@ -24,7 +24,7 @@ class SolrContainer(DepContainer):
     def __init__(self, render_instance: "Render", name: str, config: SolrConfig, perms_instance: PermsContainer):
         require_keys("solr", config, ("core", "data"))
         image = config.get("image_selector") or "solr_image"
-        super().__init__(render_instance, "solr", name, image, SUPPORTED_REPOS)
+        super().__init__(render_instance, "solr", name, image, SUPPORTED_REPOS, config)
         self._config = config
 
         user, group = self._get_run_as()

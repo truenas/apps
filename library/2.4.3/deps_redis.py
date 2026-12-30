@@ -1,18 +1,18 @@
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import TYPE_CHECKING, NotRequired
 import urllib.parse
 
 if TYPE_CHECKING:
     from .render import Render
     from .storage import IxStorage
 
-from .deps_container import DepContainer, require_keys
+from .deps_container import DepConfig, DepContainer, require_keys
 from .deps_perms import PermsContainer
 from .error import RenderError
 from .literals import RedisUrlVariant
 from .validations import valid_port_or_raise, valid_redis_password_or_raise
 
 
-class RedisConfig(TypedDict):
+class RedisConfig(DepConfig):
     image_selector: NotRequired[str]
     password: str
     port: NotRequired[int]
@@ -28,7 +28,7 @@ class RedisContainer(DepContainer):
         require_keys("redis", config, ("password",))
         valid_redis_password_or_raise(config["password"])
         image = config.get("image_selector") or "redis_image"
-        super().__init__(render_instance, "redis", name, image, SUPPORTED_REPOS)
+        super().__init__(render_instance, "redis", name, image, SUPPORTED_REPOS, config)
         self._config = config
 
         port = valid_port_or_raise(self.get_port())
