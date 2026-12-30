@@ -19,40 +19,53 @@ questions:
     schema:
       type: dict
       attrs:
-        - variable: qdrant_host
-          label: Qdrant Host
-          description: |
-            The hostname or IP address of the Qdrant vector database.</br>
-            Qdrant is available as a separate app in this catalog.
+        - variable: qdrant
+          label: Qdrant Configuration
           schema:
-            type: string
-            required: true
-            default: ""
-        - variable: qdrant_port
-          label: Qdrant Port
-          description: The REST API port of the Qdrant server. Note this is not the gRPC port.
-          schema:
-            type: int
-            required: true
-            default: 6333
-            min: 1
-            max: 65535
-        - variable: collection_name
-          label: Qdrant Collection Name
-          description: The Qdrant collection that transcript embeddings are stored in.
-          schema:
-            type: string
-            required: true
-            default: "ue_videos"
+            type: dict
+            attrs:
+              - variable: host
+                label: Host
+                description: |
+                  The hostname or IP address of the Qdrant server, without http:// or https://.</br>
+                  Use host.docker.internal to reach the Qdrant app running on this system.
+                schema:
+                  type: string
+                  default: "host.docker.internal"
+                  required: true
+              - variable: port
+                label: Port
+                description: The REST API port of the Qdrant server. Note this is not the gRPC port.
+                schema:
+                  type: int
+                  default: 30413
+                  min: 1
+                  max: 65535
+                  required: true
+              - variable: use_https
+                label: Use HTTPS
+                description: |
+                  Connect to Qdrant over HTTPS.</br>
+                  The certificate must be publicly trusted and valid for the configured host.
+                schema:
+                  type: boolean
+                  default: false
+              - variable: collection_name
+                label: Collection Name
+                description: The Qdrant collection that transcript embeddings are stored in.
+                schema:
+                  type: string
+                  default: "ue_videos"
+                  required: true
         - variable: ollama_base_url
           label: Ollama Base URL
           description: |
             The base URL of the Ollama server used to generate embeddings.</br>
-            Ollama is available as a separate app in this catalog.
+            Use http://host.docker.internal:30068 to reach the Ollama app running on this system with its default port.
           schema:
             type: uri
-            required: true
             default: ""
+            required: true
         - variable: embedding_model
           label: Embedding Model
           description: |
@@ -61,8 +74,8 @@ questions:
             [ollama pull qwen3-embedding:0.6b].
           schema:
             type: string
-            required: true
             default: "qwen3-embedding:0.6b"
+            required: true
         - variable: embedding_dim
           label: Embedding Dimensions
           description: |
@@ -70,9 +83,9 @@ questions:
             This must match the chosen model, or Qdrant will reject the vectors.
           schema:
             type: int
-            required: true
             default: 1024
             min: 1
+            required: true
         - variable: whisper_model
           label: Whisper Model
           description: |
@@ -80,8 +93,8 @@ questions:
             Larger models are more accurate but slower and need more memory.
           schema:
             type: string
-            required: true
             default: "small"
+            required: true
             enum:
               - value: "tiny"
                 description: tiny
@@ -95,6 +108,7 @@ questions:
                 description: large
         - variable: additional_envs
           label: Additional Environment Variables
+          description: See https://github.com/krojew/ue-video-search#configuration for available environment variables.
           schema:
             type: list
             default: []
@@ -143,13 +157,6 @@ questions:
     schema:
       type: dict
       attrs:
-        - variable: host_network
-          label: Host Network
-          description: |
-            Bind to the host network. It's recommended to keep this disabled.
-          schema:
-            type: boolean
-            default: false
         - variable: web_port
           label: WebUI Port
           schema:
@@ -292,10 +299,17 @@ questions:
                                           "null": true
                                       - variable: priority
                                         label: Priority (Optional)
-                                        description: Indicates in which order Compose connects the service's containers to its networks.
+                                        description: Indicates in which order Compose connects the service’s containers to its networks.
                                         schema:
                                           type: int
                                           "null": true
+        - variable: host_network
+          label: Host Network
+          description: |
+            Bind to the host network. It's recommended to keep this disabled.
+          schema:
+            type: boolean
+            default: false
   - variable: storage
     label: ""
     group: Storage Configuration
@@ -303,7 +317,7 @@ questions:
       type: dict
       attrs:
         - variable: data
-          label: UE Video Search Data Storage
+          label: Data Storage
           description: The path to store downloaded audio, transcripts, cached video metadata and Whisper models.
           schema:
             type: dict
@@ -587,14 +601,14 @@ questions:
                 description: CPUs limit for UE Video Search.
                 schema:
                   type: int
-                  default: 4
+                  default: 2
                   required: true
               - variable: memory
                 label: Memory (in MB)
                 description: Memory limit for UE Video Search.
                 schema:
                   type: int
-                  default: 8192
+                  default: 4096
                   required: true
         - variable: gpus
           group: Resources Configuration
