@@ -64,7 +64,6 @@
   ("opcache.ini", opcache(values), "/usr/local/etc/php/conf.d/opcache-z-99.ini", ""),
   ("php.ini", php(values), "/usr/local/etc/php/conf.d/nextcloud-z-99.ini", ""),
   ("limitrequestbody.conf", limit_request_body(values), "/etc/apache2/conf-enabled/limitrequestbody.conf", ""),
-  ("hsts.conf", 'Header always set Strict-Transport-Security "max-age=15552000; includeSubDomains; preload"', "/etc/apache2/conf-enabled/hsts.conf", ""),
 ] %}
 {% set nc_storage = namespace(x=[
   ("/tmp", {"type": "anonymous", "volume_config": {}}),
@@ -108,6 +107,8 @@
     {% do nc_env.x.append(("TRUSTED_PROXIES", values.network.nginx.trusted_proxies | join(" "))) %}
   {% endif %}
   {% do nc_confs.append(("logformat.conf", use_x_real_ip_in_logs(), "/etc/apache2/conf-enabled/logformat.conf", "")) %}
+  {# Set in Apache instead of nginx, because Nextcloud's setup check requests Apache directly #}
+  {% do nc_confs.append(("hsts.conf", 'Header always set Strict-Transport-Security "max-age=15552000; includeSubDomains; preload"', "/etc/apache2/conf-enabled/hsts.conf", "")) %}
   {% if values.nextcloud.host and values.network.nginx.use_different_port %}
     {% set temp_host = values.nextcloud.host.split(":") %}
     {% if temp_host[1] and temp_host[1] != values.network.nginx.external_port %}
