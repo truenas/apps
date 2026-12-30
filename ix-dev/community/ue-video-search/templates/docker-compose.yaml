@@ -4,15 +4,13 @@
 {% set perm_container = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
+{% set scheme = "https" if values.network.certificate_id else "http" %}
+
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
-{# The image entrypoint is [python main.py], the command only carries the sub-command and its flags #}
-{% do c1.set_command(["serve", "--host", "0.0.0.0", "--port", values.network.web_port.port_number | string]) %}
-{# The image ships neither curl nor wget, and the Web UI port may serve TLS, so only check that it accepts connections #}
+{% do c1.set_command(["serve", "--host", "0.0.0.0", "--port", values.network.web_port.port_number]) %}
 {% do c1.healthcheck.set_test("tcp", {"port": values.network.web_port.port_number}) %}
 
 {% do c1.environment.add_env("DATA_DIR", values.consts.data_path) %}
-{# faster-whisper, yt-dlp and torch all cache under $HOME, which is not writable for a non-root user.
-   Point it at the data volume so downloaded models survive a restart #}
 {% do c1.environment.add_env("HOME", values.consts.data_path) %}
 {% do c1.environment.add_env("QDRANT_HOST", values.ue_video_search.qdrant_host) %}
 {% do c1.environment.add_env("QDRANT_PORT", values.ue_video_search.qdrant_port) %}
@@ -47,10 +45,7 @@
   {% do c1.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
-{% do tpl.notes.add_warning("This app requires a running [Qdrant] instance and a running [Ollama] instance with the configured embedding model already pulled (for example [ollama pull qwen3-embedding:0.6b]). Both are available in this catalog.") %}
-{% do tpl.notes.add_info("Transcription is much faster with an NVIDIA GPU. Assign one under [Resources Configuration]; without it, transcription falls back to the CPU.") %}
-
-{% do tpl.portals.add(values.network.web_port, {"scheme": "https" if values.network.certificate_id else "http"}) %}
+{% do tpl.portals.add(values.network.web_port, {"scheme": scheme}) %}
 
 {% do tpl.notes.declare_risk("host_network") %}
 
