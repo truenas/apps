@@ -37,7 +37,6 @@ CHANGE_PLATFORM_FOR_IMAGES = [
     "getmeili/meilisearch",
     "ghcr.io/andiwirz/scanvento/api",
     "ghcr.io/euro-office/documentserver",
-    "ghcr.io/fluxerapp/fluxer",
     "ghcr.io/karakeep-app/karakeep-chrome",
     "ghcr.io/librechat-ai/librechat",
     "ghcr.io/lostb1t/remux",
