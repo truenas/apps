@@ -28,4 +28,13 @@ class Depends:
         return len(self._dependencies) > 0
 
     def render(self):
-        return {d: {"condition": c} for d, c in self._dependencies.items()}
+        dependencies = dict(self._dependencies)
+        for name, condition in self._dependencies.items():
+            # An upgrade container runs before its server, so the server waits for it.
+            # An init container needs the server running, so the server can't wait for it.
+            # Whatever waits for the server has to do it instead
+            init = self._render_instance.init_containers.get(name)
+            # The init container also depends on the server, but only on its start. It must not wait for itself
+            if init and condition == "service_healthy":
+                dependencies[init] = "service_completed_successfully"
+        return {d: {"condition": c} for d, c in dependencies.items()}

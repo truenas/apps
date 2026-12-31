@@ -1350,9 +1350,11 @@ def test_mongodb_with_upgrade_container(mock_values):
     mongo = render.deps.mongodb("mongodb_container", _mongodb_config(), perms_container)
     perms_container.activate()
     mongo.depends.add_dependency("test_perms_container", "service_completed_successfully")
+    c1.depends.add_dependency("mongodb_container", "service_healthy")
     output = render.render()
     mongo = output["services"]["mongodb_container"]
     upg = output["services"]["mongodb_container_upgrade"]
+    assert output["services"]["test_container"]["depends_on"] == {"mongodb_container": {"condition": "service_healthy"}}
     assert mongo["user"] == upg["user"] == "1000:1001"
     assert mongo["volumes"] == upg["volumes"]
     assert upg["environment"]["TARGET_VERSION"] == "9"
@@ -1381,10 +1383,16 @@ def test_mongodb_replica_set(mock_values):
     config = {**_mongodb_config(), "replica_set": True}
     m = render.deps.mongodb("mongodb_container", config, render.deps.perms("test_perms_container"))
     m.add_network(net, {"aliases": ["db"]})
+    c1.depends.add_dependency("mongodb_container", "service_healthy")
     output = render.render()
     mongo = output["services"]["mongodb_container"]
     upg = output["services"]["mongodb_container_upgrade"]
     init = output["services"]["mongodb_container_init"]
+
+    assert output["services"]["test_container"]["depends_on"] == {
+        "mongodb_container": {"condition": "service_healthy"},
+        "mongodb_container_init": {"condition": "service_completed_successfully"},
+    }
 
     assert m.get_url("mongodb") == (
         "mongodb://test_user:test_password@mongodb_container:27017/test_database?authSource=admin&replicaSet=rs0"

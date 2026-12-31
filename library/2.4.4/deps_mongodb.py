@@ -135,7 +135,6 @@ class MongoDBContainer(DepContainer):
         # It has no network, but the server has to find itself with the address stored in the data
         upgrade_container.add_extra_host(self._name, "127.0.0.1")
 
-        # Nothing has to wait for it, the server is not healthy before this is done
         init = self._render_instance.add_container(f"{self._name}_init", self._config["image_selector"])
         init.setup_as_helper(disable_network=False)
         init.set_user(*self._get_run_as())
@@ -150,6 +149,7 @@ class MongoDBContainer(DepContainer):
         init.environment.add_env("MONGO_PASSWORD", self._config["password"])
         init.depends.add_dependency(self._name, "service_started")
         self._replica_set_init = init
+        self._render_instance.init_containers[self._name] = init.name()
 
     def add_network(self, network: str, config: Mapping[str, Any] = {}):
         super().add_network(network, config)

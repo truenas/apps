@@ -47,6 +47,8 @@ class Render:
         install_render_error_hook()
 
         self._containers: dict[str, Container] = {}
+        # Container name -> its helper that finishes the setup after it starts
+        self.init_containers: dict[str, str] = {}
         self.values = values
         # Make a copy after we inject the images
         self._original_values = copy.deepcopy(self.values)
