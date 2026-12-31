@@ -1,0 +1,29 @@
+#!/usr/bin/python3
+
+import os
+import sys
+
+import yaml
+
+
+def migrate(values):
+    log_level = values["immich"].pop("log_level", "log")
+    # "log" is already the default in Immich
+    if log_level == "log":
+        return values
+
+    # Both the server and the machine learning container read this name
+    additional_envs = values["immich"].get("additional_envs", [])
+    additional_envs.append({"name": "IMMICH_LOG_LEVEL", "value": log_level})
+    values["immich"]["additional_envs"] = additional_envs
+
+    return values
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        exit(1)
+
+    if os.path.exists(sys.argv[1]):
+        with open(sys.argv[1]) as f:
+            print(yaml.dump(migrate(yaml.safe_load(f.read()))))
