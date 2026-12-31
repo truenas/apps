@@ -2,6 +2,10 @@
 
 {% set base_url = values.plausible.base_url.rstrip("/") %}
 {% set url = tpl.funcs.url_to_dict(base_url, true) %}
+{% if url.path.rstrip("/") %}{% do tpl.funcs.fail("The base URL must not contain a path") %}{% endif %}
+
+{# Plausible adds the password to its SQL files without escaping it, and splits them on semicolons #}
+{% do tpl.funcs.disallow_chars(values.clickhouse.password, ["'", "\\", ";"], "ClickHouse Password") %}
 
 {% set plausible_net = tpl.networks.create_internal("plausible-net") %}
 
@@ -32,11 +36,14 @@
 {% endfor %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
+{% do c1.ulimits.add("nofile", 65535) %}
 {% do c1.set_command(["sh", "-c", "/entrypoint.sh db migrate && exec /entrypoint.sh run"]) %}
 {% do c1.healthcheck.set_test("wget", {"port": values.network.web_port.port_number, "path": "/api/system/health/ready"}) %}
 {% do c1.depends.add_dependency(values.consts.postgres_container_name, "service_healthy") %}
 {% do c1.depends.add_dependency(values.consts.clickhouse_container_name, "service_healthy") %}
 
+{# Exports and imports can be large, keep their temporary files on the data storage #}
+{% do c1.environment.add_env("TMPDIR", "/var/lib/plausible/tmp") %}
 {% do c1.environment.add_env("BASE_URL", base_url) %}
 {% do c1.environment.add_env("HTTP_PORT", values.network.web_port.port_number) %}
 {% do c1.environment.add_env("SECRET_KEY_BASE", values.plausible.secret_key_base) %}
