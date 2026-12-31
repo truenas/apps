@@ -267,13 +267,13 @@ def test_not_adding_test(render, c1):
         ),
         pytest.param(
             "clickhouse",
-            {"host": "ch", "db": "test-db"},
+            {"db": "test-db"},
             [
                 "CMD",
                 "clickhouse",
                 "client",
                 "--host",
-                "ch",
+                "127.0.0.2",
                 "--port",
                 "9000",
                 "--database",

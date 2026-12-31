@@ -323,9 +323,9 @@ def mongodb_test(config: Mapping[str, Any]) -> HealthcheckTest:
 def clickhouse_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     port = get_key(config, "port", 9000, False)
-    # While the image creates the database, a temporary server listens on 127.0.0.1.
-    # So the host has to be the name of the container
-    host = get_key(config, "host", None, True)
+    # On every start, a temporary server listens only on 127.0.0.1 while the image creates the database.
+    # The real server listens on all addresses, so only that one answers on 127.0.0.2
+    host = get_key(config, "host", "127.0.0.2", False)
     db = get_key(config, "db", None, True)
 
     # The client reads the user and the password from the CLICKHOUSE_USER and CLICKHOUSE_PASSWORD env vars,

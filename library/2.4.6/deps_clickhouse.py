@@ -101,9 +101,7 @@ class ClickhouseContainer(DepContainer):
         user, group = self._get_run_as()
         self.set_user(user, group)
         self.ulimits.add("nofile", 262144)
-        self.healthcheck.set_test(
-            "clickhouse", {"host": self._name, "port": self.get_native_port(), "db": config["database"]}
-        )
+        self.healthcheck.set_test("clickhouse", {"port": self.get_native_port(), "db": config["database"]})
         self.add_storage(DATA_DIR, config["data"])
 
         self.configs.add(

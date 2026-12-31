@@ -1536,7 +1536,7 @@ def test_add_clickhouse(mock_values):
             "clickhouse",
             "client",
             "--host",
-            "clickhouse_container",
+            "127.0.0.2",
             "--port",
             "9000",
             "--database",
