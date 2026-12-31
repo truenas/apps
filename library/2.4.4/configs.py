@@ -45,7 +45,8 @@ class ContainerConfigs:
         self.top_level_configs: Configs = configs
         self.container_configs: set[ContainerConfig] = set()
 
-    def add(self, name: str, data: str, target: str, mode: str = ""):
+    def add(self, name: str, data: str, target: str, mode: str = "", owner: tuple[int, int] | None = None):
+        """The owner is a (user, group) pair, the file belongs to root without it"""
         self.top_level_configs.add(name, data)
 
         if target == "":
@@ -56,7 +57,7 @@ class ContainerConfigs:
         if target in [c.target for c in self.container_configs]:
             raise RenderError(f"Target [{target}] already used for another config")
         target = valid_fs_path_or_raise(target)
-        self.container_configs.add(ContainerConfig(self._render_instance, name, target, mode))
+        self.container_configs.add(ContainerConfig(self._render_instance, name, target, mode, owner))
 
     def has_configs(self):
         return bool(self.container_configs)
@@ -66,11 +67,14 @@ class ContainerConfigs:
 
 
 class ContainerConfig:
-    def __init__(self, render_instance: "Render", source: str, target: str, mode: str):
+    def __init__(
+        self, render_instance: "Render", source: str, target: str, mode: str, owner: tuple[int, int] | None = None
+    ):
         self._render_instance = render_instance
         self.source = source
         self.target = target
         self.mode = mode
+        self.owner = owner
 
     def render(self):
         result: dict[str, str | int] = {
@@ -80,5 +84,9 @@ class ContainerConfig:
 
         if self.mode:
             result["mode"] = int(self.mode, 8)
+
+        if self.owner:
+            # Compose only accepts them as strings
+            result["uid"], result["gid"] = str(self.owner[0]), str(self.owner[1])
 
         return result

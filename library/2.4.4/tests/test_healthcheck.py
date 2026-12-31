@@ -249,6 +249,23 @@ def test_not_adding_test(render, c1):
             id="mongodb_healthcheck",
         ),
         pytest.param(
+            "mongodb",
+            {"db": "test-db", "replica_set": "rs0"},
+            [
+                "CMD",
+                "mongosh",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "27017",
+                "test-db",
+                "--eval",
+                'const h = db.hello(); quit(h.setName === "rs0" && h.isWritablePrimary ? 0 : 1)',
+                "--quiet",
+            ],
+            id="mongodb_replica_set_healthcheck",
+        ),
+        pytest.param(
             "pidof",
             {"process": "some-process"},
             ["CMD", "pidof", "-s", "some-process"],

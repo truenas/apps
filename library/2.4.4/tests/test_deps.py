@@ -1363,6 +1363,69 @@ def test_mongodb_with_upgrade_container(mock_values):
     assert upg["network_mode"] == "none"
     assert upg["image"] == "ghcr.io/truenas/containers/mongo-upgrade:1.0.0"
     assert upg["entrypoint"] == ["/bin/bash", "-c", "/upgrade.sh"]
+    assert "REPLICA_SET" not in upg["environment"]
+    assert "extra_hosts" not in upg
+    assert "entrypoint" not in mongo
+    assert "command" not in mongo
+    assert "mongodb_container_init" not in output["services"]
+    assert "mongodb-replica-set-init.js" not in output["configs"]
+
+
+def test_mongodb_replica_set(mock_values):
+    mock_values["run_as"] = {"user": 1000, "group": 1001}
+    mock_values["images"]["mongodb_image"] = {"repository": "mongo", "tag": "9.0.9"}
+    render = Render(mock_values)
+    c1 = render.add_container("test_container", "test_image")
+    c1.healthcheck.disable()
+    net = render.networks.create_internal("test-net")
+    config = {**_mongodb_config(), "replica_set": True}
+    m = render.deps.mongodb("mongodb_container", config, render.deps.perms("test_perms_container"))
+    m.add_network(net, {"aliases": ["db"]})
+    output = render.render()
+    mongo = output["services"]["mongodb_container"]
+    upg = output["services"]["mongodb_container_upgrade"]
+    init = output["services"]["mongodb_container_init"]
+
+    assert m.get_url("mongodb") == (
+        "mongodb://test_user:test_password@mongodb_container:27017/test_database?authSource=admin&replicaSet=rs0"
+    )
+    assert "entrypoint" not in mongo
+    assert mongo["command"] == ["mongod", "--replSet", "rs0", "--keyFile", "/replica-set-key", "--oplogSize", "990"]
+    assert mongo["configs"] == [
+        {
+            "source": "mongodb_container-replica-set-key",
+            "target": "/replica-set-key",
+            "mode": 0o400,
+            "uid": "1000",
+            "gid": "1001",
+        }
+    ]
+    key = output["configs"]["mongodb_container-replica-set-key"]["content"]
+    assert len(key) == 64
+    assert "test_password" not in key
+    assert "isWritablePrimary" in mongo["healthcheck"]["test"][8]
+    assert mongo["networks"][net]["aliases"] == ["db"]
+
+    assert upg["environment"]["REPLICA_SET"] == "rs0"
+    assert upg["extra_hosts"] == {"mongodb_container": "127.0.0.1"}
+    assert upg["network_mode"] == "none"
+
+    assert init["image"] == mongo["image"]
+    assert init["user"] == mongo["user"] == "1000:1001"
+    assert init["restart"] == "on-failure:1"
+    assert init["healthcheck"] == {"disable": True}
+    assert init["depends_on"] == {"mongodb_container": {"condition": "service_started"}}
+    assert init["entrypoint"] == ["mongosh", "--nodb", "--norc", "--quiet", "/init.js"]
+    assert init["configs"] == [{"source": "mongodb-replica-set-init.js", "target": "/init.js"}]
+    assert init["networks"] == {net: {}}
+    assert "volumes" not in init
+    assert init["environment"]["REPLICA_SET"] == "rs0"
+    assert init["environment"]["MEMBER_HOST"] == "mongodb_container:27017"
+    assert init["environment"]["MONGO_USER"] == "test_user"
+    assert init["environment"]["MONGO_PASSWORD"] == "test_password"
+    # Compose would replace the unescaped ones
+    script = output["configs"]["mongodb-replica-set-init.js"]["content"]
+    assert "$${MEMBER_HOST}" in script
 
 
 @pytest.mark.parametrize(

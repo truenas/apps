@@ -298,6 +298,12 @@ def mongodb_test(config: Mapping[str, Any]) -> HealthcheckTest:
     port = get_key(config, "port", 27017, False)
     host = get_key(config, "host", "127.0.0.1", False)
     db = get_key(config, "db", None, True)
+    replica_set = get_key(config, "replica_set", "", False)
+
+    check = 'db.adminCommand("ping")'
+    if replica_set:
+        # The name is not there while the image creates the user, that server is writable but not a replica set
+        check = f'const h = db.hello(); quit(h.setName === "{replica_set}" && h.isWritablePrimary ? 0 : 1)'
 
     return [
         "CMD",
@@ -308,7 +314,7 @@ def mongodb_test(config: Mapping[str, Any]) -> HealthcheckTest:
         str(port),
         db,
         "--eval",
-        'db.adminCommand("ping")',
+        check,
         "--quiet",
     ], {}
 

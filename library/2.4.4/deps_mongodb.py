@@ -1,5 +1,7 @@
+from collections.abc import Mapping
+import hashlib
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, NotRequired
 import urllib.parse
 
 if TYPE_CHECKING:
@@ -20,12 +22,56 @@ class MongoDBConfig(DepConfig):
     password: str
     database: str
     data: "IxStorage"
+    replica_set: NotRequired[bool]
+    """Runs it as a replica set with a single member, for apps that need transactions or change streams"""
 
 
 # Newest version the upgrade image can upgrade to
 MAX_MONGODB_VERSION = 9
 DATA_DIR = "/data/db"
 SUPPORTED_REPOS = ["mongo"]
+
+# Stored in the data, changing it breaks existing replica sets
+REPLICA_SET_NAME = "rs0"
+# By default it can grow to 5% of the free disk space. This is the minimum of that default,
+# a bigger one is only useful to other members that need to catch up
+OPLOG_SIZE_MB = 990
+KEY_FILE = "/replica-set-key"
+
+# Safe to run on every start
+REPLICA_SET_INIT_SCRIPT = """
+const NotYetInitialized = 94;
+const { REPLICA_SET, MEMBER_HOST, MONGO_USER, MONGO_PASSWORD } = process.env;
+const creds = `${encodeURIComponent(MONGO_USER)}:${encodeURIComponent(MONGO_PASSWORD)}`;
+const uri = `mongodb://${creds}@${MEMBER_HOST}/admin?directConnection=true&serverSelectionTimeoutMS=2000`;
+
+function waitForServer() {
+  for (let tries = 1; ; tries++) {
+    // Not returned directly: mongosh would not wait for it here, and the catch would miss the error
+    try { const db = connect(uri); return db; }
+    catch (e) { if (tries === 60) throw e; sleep(2000); }
+  }
+}
+
+function getReplicaSetConfig(conn) {
+  try { return conn.adminCommand({ replSetGetConfig: 1 }).config; }
+  catch (e) { if (e.code === NotYetInitialized) return null; throw e; }
+}
+
+const conn = waitForServer();
+const current = getReplicaSetConfig(conn);
+
+if (!current) {
+  print(`Initiating replica set [${REPLICA_SET}] with [${MEMBER_HOST}]`);
+  conn.adminCommand({ replSetInitiate: { _id: REPLICA_SET, members: [{ _id: 0, host: MEMBER_HOST }] } });
+} else if (current.members.length === 1 && current.members[0].host !== MEMBER_HOST) {
+  // The container was renamed. Without a reachable member there is no primary, so it has to be forced
+  print(`Changing the member from [${current.members[0].host}] to [${MEMBER_HOST}]`);
+  current.members[0].host = MEMBER_HOST;
+  current.version++;
+  conn.adminCommand({ replSetReconfig: current, force: true });
+} else { print(`Replica set [${REPLICA_SET}] is already set up`); }
+""".lstrip()
 
 
 def get_major_version(tag: str):
@@ -38,6 +84,8 @@ def get_major_version(tag: str):
 
 
 class MongoDBContainer(DepContainer):
+    _replica_set_init: Container | None = None
+
     def __init__(self, render_instance: "Render", name: str, config: MongoDBConfig, perms_instance: PermsContainer):
         require_keys("mongodb", config, ("image_selector", "user", "password", "database", "data"))
         image = config["image_selector"]
@@ -67,6 +115,48 @@ class MongoDBContainer(DepContainer):
             f"{self._name}_mongodb_data", config["data"], {"uid": user, "gid": group, "mode": "check"}
         )
 
+        if config.get("replica_set"):
+            self._setup_replica_set(upg)
+
+    def _setup_replica_set(self, upgrade_container: Container):
+        # With authentication enabled, a replica set only starts with a key file. Its members use it to
+        # authenticate to each other. There is only one here, so it can change along with the password
+        key = hashlib.sha256(f"replica-set-key:{self._config['password']}".encode()).hexdigest()
+        # The server refuses a key that others can read
+        self.configs.add(f"{self._name}-replica-set-key", key, KEY_FILE, "0400", owner=self._get_run_as())
+        self.set_command(
+            ["mongod", "--replSet", REPLICA_SET_NAME, "--keyFile", KEY_FILE, "--oplogSize", str(OPLOG_SIZE_MB)]
+        )
+        self.healthcheck.set_test(
+            "mongodb", {"db": self._config["database"], "port": self.get_port(), "replica_set": REPLICA_SET_NAME}
+        )
+
+        upgrade_container.environment.add_env("REPLICA_SET", REPLICA_SET_NAME)
+        # It has no network, but the server has to find itself with the address stored in the data
+        upgrade_container.add_extra_host(self._name, "127.0.0.1")
+
+        # Nothing has to wait for it, the server is not healthy before this is done
+        init = self._render_instance.add_container(f"{self._name}_init", self._config["image_selector"])
+        init.setup_as_helper(disable_network=False)
+        init.set_user(*self._get_run_as())
+        init.configs.add("mongodb-replica-set-init.js", REPLICA_SET_INIT_SCRIPT, "/init.js")
+        init.set_entrypoint(["mongosh", "--nodb", "--norc", "--quiet", "/init.js"])
+        # The default is the data directory
+        init.environment.add_env("HOME", "/tmp")
+        init.environment.add_env("REPLICA_SET", REPLICA_SET_NAME)
+        # The server gives this address to the clients, so it has to work from the other containers
+        init.environment.add_env("MEMBER_HOST", f"{self._name}:{self.get_port()}")
+        init.environment.add_env("MONGO_USER", self._config["user"])
+        init.environment.add_env("MONGO_PASSWORD", self._config["password"])
+        init.depends.add_dependency(self._name, "service_started")
+        self._replica_set_init = init
+
+    def add_network(self, network: str, config: Mapping[str, Any] = {}):
+        super().add_network(network, config)
+        # Without the config, aliases and addresses are only for the server
+        if self._replica_set_init:
+            self._replica_set_init.add_network(network)
+
     def _get_target_version(self, image: str):
         target_major_version = get_major_version(str(self._render_instance.values["images"][image]["tag"]))
         if target_major_version > MAX_MONGODB_VERSION:
@@ -83,10 +173,11 @@ class MongoDBContainer(DepContainer):
         creds = f"{user}:{password}"
         addr = f"{self._name}:{self.get_port()}"
         db = self._config["database"]
+        opts = f"&replicaSet={REPLICA_SET_NAME}" if self._config.get("replica_set") else ""
 
         urls: dict[MongodbUrlVariant, str] = {
             # The user is created as a root user, which lives in the admin database
-            "mongodb": f"mongodb://{creds}@{addr}/{db}?authSource=admin",
+            "mongodb": f"mongodb://{creds}@{addr}/{db}?authSource=admin{opts}",
             "host_port": addr,
         }
 

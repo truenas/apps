@@ -50,3 +50,11 @@ def test_add_config_with_mode(render, c1):
     assert output["services"]["test_container"]["configs"] == [
         {"source": "test_config", "target": "/some/path", "mode": 511}
     ]
+
+
+def test_add_config_with_owner(render, c1):
+    c1.configs.add("test_config", "test_data", "/some/path", "0400", owner=(568, 1000))
+    output = render.render()
+    assert output["services"]["test_container"]["configs"] == [
+        {"source": "test_config", "target": "/some/path", "mode": 256, "uid": "568", "gid": "1000"}
+    ]
