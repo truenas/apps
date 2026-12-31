@@ -41,7 +41,9 @@ CHANGE_PLATFORM_FOR_IMAGES = [
     "ghcr.io/lostb1t/remux",
     "ghcr.io/stalwartlabs/stalwart",
     "ghcr.io/valkey-io/valkey",
+    "mongo",
     "redis",
+    "rocketchat/rocket.chat",
     "valkey/valkey",
 ]
 
