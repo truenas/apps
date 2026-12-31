@@ -1,0 +1,21 @@
+{% macro caddyfile(values) -%}
+{
+	admin off
+	auto_https off
+	servers {
+		# Keep the visitor's IP that the user's reverse proxy sends, Rybbit needs it
+		trusted_proxies static 0.0.0.0/0 ::/0
+	}
+}
+
+:{{ values.network.web_port.port_number }} {
+	encode zstd gzip
+	# The base URL is always HTTPS
+	request_header X-Forwarded-Proto https
+
+	# The .well-known paths are the OAuth discovery for MCP clients
+	@backend path /api/* /.well-known/oauth-* /.well-known/openid-configuration*
+	reverse_proxy @backend {{ values.consts.backend_container_name }}:{{ values.consts.internal_backend_port }}
+	reverse_proxy {{ values.consts.client_container_name }}:{{ values.consts.internal_client_port }}
+}
+{%- endmacro %}
