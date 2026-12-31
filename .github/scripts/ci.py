@@ -44,6 +44,7 @@ CHANGE_PLATFORM_FOR_IMAGES = [
     "ghcr.io/stalwartlabs/stalwart",
     "ghcr.io/valkey-io/valkey",
     "mongo",
+    "rabbitmq",
     "redis",
     "valkey/valkey",
 ]

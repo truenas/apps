@@ -1,6 +1,6 @@
 # Ultra Explorer
 
-[Ultra Explorer](https://ultra-explorer.app) is a file explorer for cloud storage and NAS folders, built on rclone.
+[Ultra Explorer](https://ultra-explorer.app) is a file manager for your datasets, NAS shares and 40+ clouds: search, disk usage, batch rename, previews and synchronization. Built on rclone.
 
 <!-- x-readme:warnings:start -->
 
