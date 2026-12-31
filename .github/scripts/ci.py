@@ -33,6 +33,7 @@ import yaml
 
 CHANGE_PLATFORM_FOR_IMAGES = [
     "chaptarr/chaptarr",
+    "clickhouse/clickhouse-server",
     "getmeili/meilisearch",
     "ghcr.io/andiwirz/scanvento/api",
     "ghcr.io/euro-office/documentserver",
