@@ -5,15 +5,19 @@
 {% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
 
 {% do c1.set_user(values.run_as.user, values.run_as.group) %}
-{# The image has no curl or wget. #}
 {% do c1.healthcheck.set_test("http", {"port": values.network.web_port.port_number, "path": "/api/health"}) %}
-{% do c1.set_command(["python", "-m", "app", "--config", "/app/config/config.toml", "--port", values.network.web_port.port_number]) %}
+{% do c1.set_command([
+  "python", "-m", "app",
+  "--config", "%s/config.toml"|format(values.consts.config_path),
+  "--port", values.network.web_port.port_number,
+]) %}
 {% do c1.environment.add_user_envs(values.base_power_dashboard.additional_envs) %}
 
 {% do c1.add_port(values.network.web_port) %}
 
-{% do c1.add_storage("/app/config", values.storage.config) %}
+{% do c1.add_storage(values.consts.config_path, values.storage.config) %}
 {% do perm_container.add_or_skip_action("config", values.storage.config, perms_config) %}
+
 {% do c1.add_storage("/app/data", values.storage.data) %}
 {% do perm_container.add_or_skip_action("data", values.storage.data, perms_config) %}
 
@@ -28,5 +32,6 @@
 {% endif %}
 
 {% do tpl.portals.add(values.network.web_port) %}
+{% do tpl.notes.declare_risk("host_network") %}
 
 {{ tpl.render() | tojson }}
