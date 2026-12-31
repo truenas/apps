@@ -34,7 +34,7 @@ class Depends:
             # An init container needs the server running, so the server can't wait for it.
             # Whatever waits for the server has to do it instead
             init = self._render_instance.init_containers.get(name)
-            # The init container also depends on the server, but only on its start. It must not wait for itself
-            if init and condition == "service_healthy":
-                dependencies[init] = "service_completed_successfully"
+            # The init container also depends on the server, it must not wait for itself
+            if init and init.depends is not self and condition == "service_healthy":
+                dependencies[init.name()] = "service_completed_successfully"
         return {d: {"condition": c} for d, c in dependencies.items()}

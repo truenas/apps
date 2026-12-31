@@ -149,7 +149,7 @@ class MongoDBContainer(DepContainer):
         init.environment.add_env("MONGO_PASSWORD", self._config["password"])
         init.depends.add_dependency(self._name, "service_started")
         self._replica_set_init = init
-        self._render_instance.init_containers[self._name] = init.name()
+        self._render_instance.init_containers[self._name] = init
 
     def add_network(self, network: str, config: Mapping[str, Any] = {}):
         super().add_network(network, config)

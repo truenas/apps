@@ -15,6 +15,7 @@ from .deps_memcached import MemcachedConfig, MemcachedContainer
 from .deps_mongodb import MongoDBConfig, MongoDBContainer
 from .deps_perms import PermsContainer
 from .deps_postgres import PostgresConfig, PostgresContainer
+from .deps_rabbitmq import RabbitmqConfig, RabbitmqContainer
 from .deps_redis import RedisConfig, RedisContainer
 from .deps_solr import SolrConfig, SolrContainer
 from .deps_tika import TikaConfig, TikaContainer
@@ -41,6 +42,9 @@ class Deps:
 
     def clickhouse(self, name: str, config: ClickhouseConfig, perms_instance: PermsContainer):
         return ClickhouseContainer(self._render_instance, name, config, perms_instance)
+
+    def rabbitmq(self, name: str, config: RabbitmqConfig, perms_instance: PermsContainer):
+        return RabbitmqContainer(self._render_instance, name, config, perms_instance)
 
     def meilisearch(self, name: str, config: MeiliConfig, perms_instance: PermsContainer):
         return MeilisearchContainer(self._render_instance, name, config, perms_instance)

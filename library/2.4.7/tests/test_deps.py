@@ -102,6 +102,7 @@ DB_CONFIG = {"user": "user", "password": "pass", "database": "db"}
     [
         ("postgres", "postgres", "18.0-trixie", DB_CONFIG, True),
         ("mongodb", "mongo", "8.3.18", DB_CONFIG, True),
+        ("rabbitmq", "rabbitmq", "4.4.2", {"user": "user", "password": "pass"}, True),
         ("mariadb", "mariadb", "1.0.0", DB_CONFIG, True),
         ("redis", "valkey/valkey", "1.0.0", {"password": "pass"}, True),
         ("meilisearch", "getmeili/meilisearch", "1.0.0", {"master_key": "key"}, True),
@@ -1663,6 +1664,106 @@ def test_add_clickhouse_missing_config(render, key):
 def test_clickhouse_invalid_config(mock_values, overrides, match):
     with pytest.raises(RenderError, match=match):
         _add_clickhouse(mock_values, **overrides)
+
+
+def _rabbitmq_config():
+    return {"user": "test_user", "password": "test_p@ss/word", "data": _volume()}
+
+
+def _add_rabbitmq(mock_values, tag="4.4.2", **overrides):
+    mock_values["images"]["rabbitmq_image"] = {"repository": "rabbitmq", "tag": tag}
+    render = Render(mock_values)
+    c1 = render.add_container("test_container", "test_image")
+    c1.healthcheck.disable()
+    perms_container = render.deps.perms("perms_container")
+    r = render.deps.rabbitmq("rabbitmq_container", {**_rabbitmq_config(), **overrides}, perms_container)
+    c1.depends.add_dependency("rabbitmq_container", "service_healthy")
+    if perms_container.has_actions():
+        perms_container.activate()
+        r.depends.add_dependency("perms_container", "service_completed_successfully")
+    return render, r
+
+
+def test_add_rabbitmq(mock_values):
+    mock_values["run_as"] = {"user": 1000, "group": 1001}
+    render, r = _add_rabbitmq(mock_values)
+    net = render.networks.create_internal("test-net")
+    r.add_network(net)
+    output = render.render()
+    service = output["services"]["rabbitmq_container"]
+    init = output["services"]["rabbitmq_container_init"]
+
+    assert "devices" not in service
+    assert "reservations" not in service["deploy"]["resources"]
+    assert service["stop_grace_period"] == "60s"
+    assert service["image"] == "rabbitmq:4.4.2"
+    assert service["user"] == "1000:1001"
+    # Changing it makes existing installs start empty
+    assert service["hostname"] == "rabbitmq"
+    assert service["ulimits"] == {"nofile": {"soft": 65536, "hard": 65536}}
+    assert service["healthcheck"]["test"][-1] == "cat < /dev/null > /dev/tcp/127.0.0.1/5672"
+    assert [v["target"] for v in service["volumes"]] == ["/var/lib/rabbitmq"]
+    assert service["environment"]["RABBITMQ_DEFAULT_USER"] == "test_user"
+    assert service["environment"]["RABBITMQ_DEFAULT_PASS"] == "test_p@ss/word"
+    assert service["depends_on"] == {"perms_container": {"condition": "service_completed_successfully"}}
+    assert "ports" not in service
+
+    assert init["image"] == service["image"]
+    assert init["user"] == service["user"]
+    assert init["restart"] == "on-failure:1"
+    assert init["healthcheck"] == {"disable": True}
+    assert init["network_mode"] == "service:rabbitmq_container"
+    assert init["volumes"] == service["volumes"]
+    assert init["entrypoint"] == ["rabbitmqctl", "--node", "rabbit@rabbitmq", "enable_feature_flag", "all"]
+    # It must not wait for itself
+    assert init["depends_on"] == {"rabbitmq_container": {"condition": "service_healthy"}}
+
+    assert output["services"]["test_container"]["depends_on"] == {
+        "rabbitmq_container": {"condition": "service_healthy"},
+        "rabbitmq_container_init": {"condition": "service_completed_successfully"},
+    }
+
+
+def test_rabbitmq_url(mock_values):
+    _, r = _add_rabbitmq(mock_values)
+    assert r.get_port() == 5672
+    assert r.get_url("amqp") == "amqp://test_user:test_p%40ss%2Fword@rabbitmq_container:5672/%2F"
+    with pytest.raises(RenderError, match=r"Expected \[variant\] to be one of \[amqp\], got \[invalid\]"):
+        r.get_url("invalid")
+
+
+@pytest.mark.parametrize("key", ["user", "password", "data"])
+def test_add_rabbitmq_missing_config(render, key):
+    config = _rabbitmq_config()
+    config.pop(key)
+    with pytest.raises(RenderError, match=rf"Expected \[{key}\] to be set for rabbitmq"):
+        render.deps.rabbitmq("rabbitmq_container", config, render.deps.perms("perms_container"))
+
+
+@pytest.mark.parametrize("key", ["user", "password"])
+def test_add_rabbitmq_empty_config(mock_values, key):
+    with pytest.raises(RenderError, match=rf"RabbitMQ {key} cannot be empty"):
+        _add_rabbitmq(mock_values, **{key: ""})
+
+
+@pytest.mark.parametrize("tag", ["4.4.2", "4.4.10-management", "4.4.2@sha256:798193aa1672bb8afd04afd2d1cca5db"])
+def test_rabbitmq_supported_version(mock_values, tag):
+    render, _ = _add_rabbitmq(mock_values, tag=tag)
+    assert render.render()["services"]["rabbitmq_container"]["image"] == f"rabbitmq:{tag}"
+
+
+@pytest.mark.parametrize(
+    "tag, match",
+    [
+        ("latest", r"Could not determine version from tag \[latest\] for rabbitmq"),
+        ("4.4", r"Could not determine version from tag \[4.4\] for rabbitmq"),
+        ("4.3.9", r"RabbitMQ version \[4.3\] is not supported"),
+        ("5.0.0", r"RabbitMQ version \[5.0\] is not supported"),
+    ],
+)
+def test_rabbitmq_unsupported_version(mock_values, tag, match):
+    with pytest.raises(RenderError, match=match):
+        _add_rabbitmq(mock_values, tag=tag)
 
 
 def test_add_meilisearch(mock_values):
