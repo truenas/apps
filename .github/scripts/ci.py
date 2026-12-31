@@ -40,11 +40,11 @@ CHANGE_PLATFORM_FOR_IMAGES = [
     "ghcr.io/karakeep-app/karakeep-chrome",
     "ghcr.io/librechat-ai/librechat",
     "ghcr.io/lostb1t/remux",
+    "ghcr.io/rocketchat/rocket.chat",
     "ghcr.io/stalwartlabs/stalwart",
     "ghcr.io/valkey-io/valkey",
     "mongo",
     "redis",
-    "rocketchat/rocket.chat",
     "valkey/valkey",
 ]
 
