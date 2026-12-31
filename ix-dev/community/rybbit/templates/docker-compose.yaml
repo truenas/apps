@@ -18,11 +18,13 @@
 
 {% set redis = tpl.deps.redis(values.consts.redis_container_name, values.redis, perm_container) %}
 
-{# Rybbit always connects as the `default` user #}
+{# Rybbit always connects as the `default` user.
+   On startup it runs out of connections, and waits for the server to close the idle ones (30 seconds by default) #}
 {% set ch_config = dict(
   values.clickhouse,
   user="default",
   database=values.consts.db_name,
+  server_settings={"keep_alive_timeout": 3},
   profile_settings={"async_insert": true, "wait_for_async_insert": true, "log_queries": false},
 ) %}
 {% set clickhouse = tpl.deps.clickhouse(values.consts.clickhouse_container_name, ch_config, perm_container) %}
