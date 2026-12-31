@@ -1308,7 +1308,7 @@ def test_add_mongodb(mock_values):
             "CMD",
             "mongosh",
             "--host",
-            "127.0.0.1",
+            "127.0.0.2",
             "--port",
             "27017",
             "test_database",

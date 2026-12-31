@@ -297,7 +297,9 @@ def mariadb_test(config: Mapping[str, Any]) -> HealthcheckTest:
 def mongodb_test(config: Mapping[str, Any]) -> HealthcheckTest:
     config = config or {}
     port = get_key(config, "port", 27017, False)
-    host = get_key(config, "host", "127.0.0.1", False)
+    # On the first start, a temporary server listens only on 127.0.0.1 while the image creates the user.
+    # The real server listens on all addresses, so only that one answers on 127.0.0.2
+    host = get_key(config, "host", "127.0.0.2", False)
     db = get_key(config, "db", None, True)
     replica_set = get_key(config, "replica_set", "", False)
 
