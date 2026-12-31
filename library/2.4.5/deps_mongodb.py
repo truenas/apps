@@ -175,9 +175,14 @@ class MongoDBContainer(DepContainer):
         db = self._config["database"]
         opts = f"&replicaSet={REPLICA_SET_NAME}" if self._config.get("replica_set") else ""
 
+        # The user is created as a root user, which lives in the admin database
+        url = f"mongodb://{creds}@{addr}/{db}?authSource=admin{opts}"
+
         urls: dict[MongodbUrlVariant, str] = {
-            # The user is created as a root user, which lives in the admin database
-            "mongodb": f"mongodb://{creds}@{addr}/{db}?authSource=admin{opts}",
+            "mongodb": url,
+            # Node gives up on the IPv4 address after 250ms and tries IPv6, where the server does not listen.
+            # That is easy to reach while an app is busy starting. Only the Node driver has this option
+            "mongodb_node": f"{url}&autoSelectFamilyAttemptTimeout=5000",
             "host_port": addr,
         }
 

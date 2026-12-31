@@ -18,6 +18,11 @@ class RedisConfig(DepConfig):
     port: NotRequired[int]
     # Defaults to a temporary volume
     data: NotRequired["IxStorage"]
+    append_only: NotRequired[bool]
+    """
+    Saves every write to disk, a crash loses about 1 second of data instead of minutes.
+    Can't be enabled in apps that already store data. The server would ignore it and start empty.
+    """
 
 
 SUPPORTED_REPOS = ["valkey/valkey", "ghcr.io/valkey-io/valkey"]
@@ -36,6 +41,9 @@ class RedisContainer(DepContainer):
             "type": "temporary",
             "volume_config": {"volume_name": "redis-data"},
         }
+        append_only = config.get("append_only", False)
+        if append_only and data["type"] == "temporary":
+            raise RenderError("Expected [data] to not be temporary when [append_only] is set for redis")
 
         user, group = self._get_run_as()
         self.set_user(user, group)
@@ -50,6 +58,8 @@ class RedisContainer(DepContainer):
             f"port {port}",
             "requirepass '$REDIS_PASSWORD'",
         ]
+        if append_only:
+            config_lines.append("appendonly yes")
         server_config = "\n".join(config_lines)
         self.set_command(["sh", "-c", f"exec valkey-server - <<EOF\n{server_config}\nEOF"])
 
