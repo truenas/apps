@@ -82,6 +82,13 @@ class Resources:
         self._set_cpu(cpu)
         self._set_memory(memory)
 
+    def get_memory_bytes(self) -> int:
+        """The memory limit, for servers that would otherwise size themselves from the memory of the host"""
+        if "memory" not in self._limits:
+            raise RenderError("Expected memory limit to be set")
+        # Docker reads the M suffix as MiB
+        return int(self._limits["memory"].removesuffix("M")) * 1024 * 1024
+
     def has_resources(self):
         return len(self._limits) > 0 or len(self._reservations) > 0
 

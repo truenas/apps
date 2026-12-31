@@ -1686,6 +1686,7 @@ def _add_rabbitmq(mock_values, tag="4.4.2", **overrides):
 
 def test_add_rabbitmq(mock_values):
     mock_values["run_as"] = {"user": 1000, "group": 1001}
+    mock_values["resources"] = {"limits": {"memory": 1000}}
     render, r = _add_rabbitmq(mock_values)
     net = render.networks.create_internal("test-net")
     r.add_network(net)
@@ -1703,6 +1704,11 @@ def test_add_rabbitmq(mock_values):
     assert service["ulimits"] == {"nofile": {"soft": 65536, "hard": 65536}}
     assert service["healthcheck"]["test"][-1] == "cat < /dev/null > /dev/tcp/127.0.0.1/5672"
     assert [v["target"] for v in service["volumes"]] == ["/var/lib/rabbitmq"]
+    assert service["deploy"]["resources"]["limits"]["memory"] == "1000M"
+    assert service["configs"] == [{"source": "rabbitmq_container-config", "target": "/etc/rabbitmq/conf.d/90-ix.conf"}]
+    assert output["configs"]["rabbitmq_container-config"]["content"] == (
+        "listeners.tcp.default = 5672\ntotal_memory_available_override_value = 1048576000\n"
+    )
     assert service["environment"]["RABBITMQ_DEFAULT_USER"] == "test_user"
     assert service["environment"]["RABBITMQ_DEFAULT_PASS"] == "test_p@ss/word"
     assert service["depends_on"] == {"perms_container": {"condition": "service_completed_successfully"}}
@@ -1730,6 +1736,20 @@ def test_rabbitmq_url(mock_values):
     assert r.get_url("amqp") == "amqp://test_user:test_p%40ss%2Fword@rabbitmq_container:5672/%2F"
     with pytest.raises(RenderError, match=r"Expected \[variant\] to be one of \[amqp\], got \[invalid\]"):
         r.get_url("invalid")
+
+
+def test_rabbitmq_port(mock_values):
+    render, r = _add_rabbitmq(mock_values, port=50672)
+    output = render.render()
+    assert r.get_port() == 50672
+    assert r.get_url("amqp") == "amqp://test_user:test_p%40ss%2Fword@rabbitmq_container:50672/%2F"
+    assert output["services"]["rabbitmq_container"]["healthcheck"]["test"][-1].endswith("/127.0.0.1/50672")
+    assert "listeners.tcp.default = 50672\n" in output["configs"]["rabbitmq_container-config"]["content"]
+
+
+def test_rabbitmq_invalid_port(mock_values):
+    with pytest.raises(RenderError, match=r"Invalid port \[70000\]"):
+        _add_rabbitmq(mock_values, port=70000)
 
 
 @pytest.mark.parametrize("key", ["user", "password", "data"])

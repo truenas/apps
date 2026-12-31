@@ -113,6 +113,18 @@ def test_set_profile(render, c1):
     assert output["services"]["test_container"]["deploy"]["resources"]["limits"]["memory"] == "512M"
 
 
+def test_get_memory_bytes(c1):
+    assert c1.deploy.resources.get_memory_bytes() == 4096 * 1024 * 1024
+    c1.deploy.resources.set_profile("low")
+    assert c1.deploy.resources.get_memory_bytes() == 512 * 1024 * 1024
+
+
+def test_get_memory_bytes_without_limit(c1):
+    c1.deploy.resources.remove_cpus_and_memory()
+    with pytest.raises(RenderError, match="Expected memory limit to be set"):
+        c1.deploy.resources.get_memory_bytes()
+
+
 def test_set_profile_invalid_profile(c1):
     with pytest.raises(RenderError, match=r"Resource profile \[invalid_profile\] is not valid"):
         c1.deploy.resources.set_profile("invalid_profile")

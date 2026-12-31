@@ -11,12 +11,14 @@ from .deps_container import DepConfig, DepContainer, require_keys
 from .deps_perms import PermsContainer
 from .error import RenderError
 from .literals import RabbitmqUrlVariant
+from .validations import valid_port_or_raise
 
 
 class RabbitmqConfig(DepConfig):
     image_selector: NotRequired[str]
     user: str
     password: str
+    port: NotRequired[int]
     data: "IxStorage"
 
 
@@ -56,6 +58,14 @@ class RabbitmqContainer(DepContainer):
         self.healthcheck.set_test("tcp", {"port": self.get_port()})
         self.add_storage(DATA_DIR, config["data"])
 
+        server_config = [
+            # RABBITMQ_NODE_PORT also moves the clustering port to 20000 above it, which can be out of range
+            f"listeners.tcp.default = {valid_port_or_raise(self.get_port())}",
+            # It slows down the senders at 60% of the memory, but it sees the memory of the host and not the limit
+            f"total_memory_available_override_value = {self.deploy.resources.get_memory_bytes()}",
+        ]
+        self.configs.add(f"{self._name}-config", "\n".join(server_config) + "\n", "/etc/rabbitmq/conf.d/90-ix.conf")
+
         self.environment.add_env("RABBITMQ_DEFAULT_USER", config["user"])
         self.environment.add_env("RABBITMQ_DEFAULT_PASS", config["password"])
 
@@ -91,7 +101,7 @@ class RabbitmqContainer(DepContainer):
         self._render_instance.init_containers[self._name] = init
 
     def get_port(self):
-        return 5672
+        return self._config.get("port") or 5672
 
     def get_url(self, variant: RabbitmqUrlVariant):
         user = urllib.parse.quote(self._config["user"], safe="")
