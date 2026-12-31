@@ -6,6 +6,14 @@
 {% set mongodb_config = dict(values.mongodb, data=values.storage.data) %}
 {% set mongodb = tpl.deps.mongodb(values.consts.mongodb_container_name, mongodb_config, perm_container) %}
 
+{% if values.mongodb.replica_set %}
+  {% if values.network.host_network %}
+    {% do tpl.funcs.fail("Replica Set cannot be used together with Host Network.") %}
+  {% endif %}
+  {# The container that sets it up has to reach the database, also when users add other networks #}
+  {% do mongodb.add_network(tpl.networks.create_internal("mongodb-net")) %}
+{% endif %}
+
 {% do mongodb.add_port(values.network.tcp_port, {"container_port": mongodb.get_port()}) %}
 
 {% for store in values.storage.additional_storage %}

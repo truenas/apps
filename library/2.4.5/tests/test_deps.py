@@ -648,6 +648,30 @@ def test_add_redis_default_volume(mock_values):
     assert json.loads(output["configs"]["permissions_actions_data"]["content"])[0]["is_temporary"] is True
 
 
+def test_redis_append_only(mock_values):
+    mock_values["images"]["redis_image"] = {"repository": "valkey/valkey", "tag": "latest"}
+    render = Render(mock_values)
+    c1 = render.add_container("test_container", "test_image")
+    c1.healthcheck.disable()
+    config = {"password": "test", "data": _volume(), "append_only": True}
+    render.deps.redis("redis_container", config, render.deps.perms("perms_container"))
+    output = render.render()
+    assert output["services"]["redis_container"]["command"] == [
+        "sh",
+        "-c",
+        "exec valkey-server - <<EOF\nport 6379\nrequirepass '$$REDIS_PASSWORD'\nappendonly yes\nEOF",
+    ]
+
+
+@pytest.mark.parametrize("data", [{}, {"data": {"type": "temporary", "volume_config": {"volume_name": "redis_data"}}}])
+def test_redis_append_only_with_temporary_data(mock_values, data):
+    mock_values["images"]["redis_image"] = {"repository": "valkey/valkey", "tag": "latest"}
+    render = Render(mock_values)
+    config = {"password": "test", "append_only": True, **data}
+    with pytest.raises(RenderError, match=r"Expected \[data\] to not be temporary when \[append_only\] is set"):
+        render.deps.redis("redis_container", config, render.deps.perms("perms_container"))
+
+
 def test_redis_dotnet_url(mock_values):
     mock_values["images"]["redis_image"] = {"repository": "valkey/valkey", "tag": "latest"}
     render = Render(mock_values)
@@ -1398,6 +1422,7 @@ def test_mongodb_replica_set(mock_values):
     assert m.get_url("mongodb") == (
         "mongodb://test_user:test_password@mongodb_container:27017/test_database?authSource=admin&replicaSet=rs0"
     )
+    assert m.get_url("mongodb_node") == f"{m.get_url('mongodb')}&autoSelectFamilyAttemptTimeout=5000"
     assert "entrypoint" not in mongo
     assert mongo["command"] == ["mongod", "--replSet", "rs0", "--keyFile", "/replica-set-key", "--oplogSize", "990"]
     assert mongo["configs"] == [

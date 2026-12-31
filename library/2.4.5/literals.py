@@ -30,7 +30,7 @@ PostgresUrlVariant = Literal[
 ]
 MariadbUrlVariant = Literal["mysql", "jdbc"]
 RedisUrlVariant = Literal["redis", "dotnet_redis"]
-MongodbUrlVariant = Literal["mongodb", "host_port"]
+MongodbUrlVariant = Literal["mongodb", "mongodb_node", "host_port"]
 ClickhouseUrlVariant = Literal["http", "http_no_creds", "clickhouse_no_creds"]
 HealthcheckVariant = Literal[
     "curl",
