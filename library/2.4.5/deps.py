@@ -4,6 +4,7 @@ if TYPE_CHECKING:
     from .render import Render
 
 from .deps_chromadb import ChromaConfig, ChromaContainer
+from .deps_clickhouse import ClickhouseConfig, ClickhouseContainer
 from .deps_cron import CronConfig, CronContainer
 from .deps_elastic import ElasticConfig, ElasticSearchContainer
 from .deps_gotenberg import GotenbergConfig, GotenbergContainer
@@ -37,6 +38,9 @@ class Deps:
 
     def mongodb(self, name: str, config: MongoDBConfig, perms_instance: PermsContainer):
         return MongoDBContainer(self._render_instance, name, config, perms_instance)
+
+    def clickhouse(self, name: str, config: ClickhouseConfig, perms_instance: PermsContainer):
+        return ClickhouseContainer(self._render_instance, name, config, perms_instance)
 
     def meilisearch(self, name: str, config: MeiliConfig, perms_instance: PermsContainer):
         return MeilisearchContainer(self._render_instance, name, config, perms_instance)

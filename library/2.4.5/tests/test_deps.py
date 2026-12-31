@@ -1,4 +1,5 @@
 import json
+from xml.etree import ElementTree
 
 from base.error import RenderError
 from base.render import Render
@@ -1468,6 +1469,175 @@ def test_mongodb_invalid_target_version(mock_values, tag, match):
     render = Render(mock_values)
     with pytest.raises(RenderError, match=match):
         render.deps.mongodb("mongodb_container", _mongodb_config(), render.deps.perms("test_perms_container"))
+
+
+def _add_clickhouse(mock_values, **overrides):
+    mock_values["images"]["clickhouse_image"] = {"repository": "clickhouse/clickhouse-server", "tag": "26.12.13.5"}
+    render = Render(mock_values)
+    c1 = render.add_container("test_container", "test_image")
+    c1.healthcheck.disable()
+    perms_container = render.deps.perms("perms_container")
+    config = {
+        "user": "test_user",
+        "password": "test_password",
+        "database": "test_database",
+        "data": _volume(),
+        **overrides,
+    }
+    ch = render.deps.clickhouse("clickhouse_container", config, perms_container)
+    if perms_container.has_actions():
+        perms_container.activate()
+        ch.depends.add_dependency("perms_container", "service_completed_successfully")
+    return render, ch
+
+
+def _clickhouse_xml(output, name):
+    return ElementTree.fromstring(output["configs"][f"clickhouse_container-{name}"]["content"])
+
+
+def test_add_clickhouse(mock_values):
+    render, ch = _add_clickhouse(mock_values)
+    output = render.render()
+    service = output["services"]["clickhouse_container"]
+    assert "devices" not in service
+    assert "reservations" not in service["deploy"]["resources"]
+    assert service["stop_grace_period"] == "60s"
+    assert service["image"] == "clickhouse/clickhouse-server:26.12.13.5"
+    assert service["user"] == "568:568"
+    assert service["ulimits"] == {"nofile": {"soft": 262144, "hard": 262144}}
+    assert service["healthcheck"] == {
+        "test": [
+            "CMD",
+            "clickhouse",
+            "client",
+            "--host",
+            "clickhouse_container",
+            "--port",
+            "9000",
+            "--database",
+            "test_database",
+            "--query",
+            "SELECT 1",
+        ],
+        "interval": "30s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "15s",
+        "start_interval": "2s",
+    }
+    assert [v["target"] for v in service["volumes"]] == ["/var/lib/clickhouse"]
+    assert service["environment"] == {
+        "TZ": "Etc/UTC",
+        "UMASK": "002",
+        "UMASK_SET": "002",
+        "NVIDIA_VISIBLE_DEVICES": "void",
+        "CLICKHOUSE_USER": "test_user",
+        "CLICKHOUSE_PASSWORD": "test_password",
+        "CLICKHOUSE_DB": "test_database",
+        "CLICKHOUSE_ALWAYS_RUN_INITDB_SCRIPTS": "1",
+        "HOME": "/tmp",
+    }
+    assert service["depends_on"] == {"perms_container": {"condition": "service_completed_successfully"}}
+    # Without profile settings, there is only one file
+    assert service["configs"] == [
+        {
+            "source": "clickhouse_container-server-settings",
+            "target": "/etc/clickhouse-server/config.d/ix-server-settings.xml",
+        }
+    ]
+    xml = _clickhouse_xml(output, "server-settings")
+    assert xml.tag == "clickhouse"
+    assert xml.findtext("http_port") == "8123"
+    assert xml.findtext("tcp_port") == "9000"
+    assert xml.findtext("timezone") == "UTC"
+    assert xml.findtext("mark_cache_size") == "524288000"
+    assert xml.findtext("logger/console") == "1"
+    assert xml.findtext("query_log/ttl") == "event_date + INTERVAL 30 DAY DELETE"
+    assert xml.find("trace_log").attrib == {"remove": "1"}
+
+
+def test_clickhouse_ports_and_run_as(mock_values):
+    mock_values["run_as"] = {"user": 1000, "group": 1001}
+    render, ch = _add_clickhouse(mock_values, port=18123, native_port=19000)
+    output = render.render()
+    service = output["services"]["clickhouse_container"]
+    assert service["user"] == "1000:1001"
+    assert service["healthcheck"]["test"][5:7] == ["--port", "19000"]
+    xml = _clickhouse_xml(output, "server-settings")
+    assert xml.findtext("http_port") == "18123"
+    assert xml.findtext("tcp_port") == "19000"
+    assert ch.get_port() == 18123
+    assert ch.get_native_port() == 19000
+
+
+def test_clickhouse_settings(mock_values):
+    render, _ = _add_clickhouse(
+        mock_values,
+        server_settings={
+            "mark_cache_size": 1024,
+            "query_log": None,
+            "text_log": {"level": "error"},
+            "merge_tree": {"max_suspicious_broken_parts": 5},
+            "macros": [{"a": "1"}, {"b": "x < y & $z"}],
+        },
+        profile_settings={"async_insert": True, "log_queries": False, "max_threads": 4},
+    )
+    output = render.render()
+    xml = _clickhouse_xml(output, "server-settings")
+    # The defaults can be changed, removed and restored
+    assert [e.text for e in xml.findall("mark_cache_size")] == ["1024"]
+    assert xml.find("query_log").attrib == {"remove": "1"}
+    assert xml.find("text_log").attrib == {}
+    assert xml.findtext("text_log/level") == "error"
+    assert xml.findtext("merge_tree/max_suspicious_broken_parts") == "5"
+    assert len(xml.findall("macros")) == 2
+    # The dollar is escaped for compose
+    assert xml.findtext("macros/b") == "x < y & $$z"
+
+    profile = _clickhouse_xml(output, "profile-settings").find("profiles/default")
+    assert {e.tag: e.text for e in profile} == {"async_insert": "1", "log_queries": "0", "max_threads": "4"}
+    assert {
+        "source": "clickhouse_container-profile-settings",
+        "target": "/etc/clickhouse-server/users.d/ix-profile-settings.xml",
+    } in output["services"]["clickhouse_container"]["configs"]
+
+
+def test_clickhouse_urls(mock_values):
+    _, ch = _add_clickhouse(mock_values, password="p@ss/w:rd")
+    assert ch.get_url("http") == "http://test_user:p%40ss%2Fw%3Ard@clickhouse_container:8123/test_database"
+    assert ch.get_url("http_no_creds") == "http://clickhouse_container:8123"
+    assert ch.get_url("clickhouse_no_creds") == "clickhouse://clickhouse_container:9000"
+    with pytest.raises(RenderError, match=r"Expected \[variant\] to be one of \[http, .*\], got \[invalid\]"):
+        ch.get_url("invalid")
+
+
+@pytest.mark.parametrize("key", ["user", "password", "database", "data"])
+def test_add_clickhouse_missing_config(render, key):
+    config = {"user": "test_user", "password": "test_password", "database": "test_database", "data": _volume()}
+    config.pop(key)
+    perms_container = render.deps.perms("perms_container")
+    with pytest.raises(RenderError, match=rf"Expected \[{key}\] to be set for clickhouse"):
+        render.deps.clickhouse("clickhouse_container", config, perms_container)
+
+
+@pytest.mark.parametrize(
+    "overrides, match",
+    [
+        pytest.param({"user": "1user"}, r"Clickhouse user \[1user\] can only contain", id="user"),
+        pytest.param({"user": "a b"}, r"Clickhouse user \[a b\] can only contain", id="user_space"),
+        pytest.param({"user": "usér"}, r"Clickhouse user \[usér\] can only contain", id="user_non_ascii"),
+        pytest.param({"database": "my-db"}, r"Clickhouse database \[my-db\] can only contain", id="database"),
+        pytest.param({"password": ""}, r"Clickhouse password cannot be empty", id="password"),
+        pytest.param(
+            {"server_settings": {"timezone": "Europe/Athens"}},
+            r"Clickhouse server setting \[timezone\] is managed by the library",
+            id="managed_setting",
+        ),
+    ],
+)
+def test_clickhouse_invalid_config(mock_values, overrides, match):
+    with pytest.raises(RenderError, match=match):
+        _add_clickhouse(mock_values, **overrides)
 
 
 def test_add_meilisearch(mock_values):

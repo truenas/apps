@@ -109,6 +109,7 @@ def test_mapping(variant: HealthcheckVariant, config: Mapping[str, Any] | None =
         "postgres": postgres_test,
         "mariadb": mariadb_test,
         "mongodb": mongodb_test,
+        "clickhouse": clickhouse_test,
         "pidof": pidof_test,
         "pgrep": pgrep_test,
         "node": node_test,
@@ -316,6 +317,31 @@ def mongodb_test(config: Mapping[str, Any]) -> HealthcheckTest:
         "--eval",
         check,
         "--quiet",
+    ], {}
+
+
+def clickhouse_test(config: Mapping[str, Any]) -> HealthcheckTest:
+    config = config or {}
+    port = get_key(config, "port", 9000, False)
+    # While the image creates the database, a temporary server listens on 127.0.0.1.
+    # So the host has to be the name of the container
+    host = get_key(config, "host", None, True)
+    db = get_key(config, "db", None, True)
+
+    # The client reads the user and the password from the CLICKHOUSE_USER and CLICKHOUSE_PASSWORD env vars,
+    # which the server's container already has. Newer images have no shell, wget or curl
+    return [
+        "CMD",
+        "clickhouse",
+        "client",
+        "--host",
+        host,
+        "--port",
+        str(port),
+        "--database",
+        db,
+        "--query",
+        "SELECT 1",
     ], {}
 
 
