@@ -1,10 +1,10 @@
 # SMTP Scan Drop
 
-Minimalistischer LAN-SMTP-Server, der E-Mail-Anhaenge von aelteren Netzwerkscannern (z. B. Canon, Brother, HP oder Kyocera ohne SMBv2/SMBv3) entgegennimmt und direkt in einem konfigurierten Ordner ablegt.
+[SMTP Scan Drop](https://github.com/MikeDuhm/smtp-scan-drop) is a minimalist LAN SMTP server that receives email attachments from older network scanners (e.g., Canon, Brother, HP, or Kyocera without SMBv2/SMBv3) and saves them directly to a configured folder.
 
-## Scanner-Konfiguration
+## Scanner Configuration
 
-- **SMTP-Server:** IP-Adresse des TrueNAS-Servers
-- **SMTP-Port:** Konfigurierter Host-Port (Standard: `2525`)
-- **TLS/SSL und SMTP-Auth:** Deaktiviert
-- **Absender und Empfaenger:** Beliebige syntaktisch gueltige Dummy-Adresse wie `scanner@local.lan`
+- **SMTP Server:** IP address of the TrueNAS server
+- **SMTP Port:** Configured host port (default: `30738`)
+- **TLS/SSL and SMTP Auth:** Disabled
+- **Sender and Recipient:** Any syntactically valid dummy address such as `scanner@local.lan`

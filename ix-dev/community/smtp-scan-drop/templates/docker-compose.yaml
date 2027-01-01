@@ -1,13 +1,26 @@
-{% set tpl = ix_lib.base.render.Render(values) %}
+{% set drop_tpl = ix_lib.base.render.Render(values) %}
+{% set drop_svc = drop_tpl.add_container(values.consts.smtp_scan_drop_container_name, "image") %}
+{% do drop_svc.set_user(values.run_as.user, values.run_as.group) %}
+{% do drop_svc.healthcheck.set_test("netcat", {"port": values.consts.internal_smtp_port}) %}
+{% do drop_svc.environment.add_env("OUTPUT_DIR", values.consts.scans_path) %}
+{% do drop_svc.environment.add_env("ALLOWED_IPS", values.smtp_scan_drop.allowed_ips) %}
+{% do drop_svc.environment.add_user_envs(values.smtp_scan_drop.additional_envs) %}
+{% do drop_svc.add_port(values.network.smtp_port, {"container_port": values.consts.internal_smtp_port}) %}
 
-{% set c1 = tpl.add_container(values.consts.smtp_scan_drop_container_name, "image") %}
-{% do c1.set_user(values.run_as.user, values.run_as.group) %}
-{% do c1.environment.add_env("OUTPUT_DIR", values.consts.scans_path) %}
-{% if values.allowed_ips %}
-  {% do c1.environment.add_env("ALLOWED_IPS", values.allowed_ips) %}
+{% set perms_svc = drop_tpl.deps.perms(values.consts.perms_container_name) %}
+{% set perms_config = {"uid": values.run_as.user, "gid": values.run_as.group, "mode": "check"} %}
+
+{% do drop_svc.add_storage(values.consts.scans_path, values.storage.config) %}
+{% do perms_svc.add_or_skip_action("config", values.storage.config, perms_config) %}
+
+{% for store in values.storage.additional_storage %}
+  {% do drop_svc.add_storage(store.mount_path, store) %}
+  {% do perms_svc.add_or_skip_action(store.mount_path, store, perms_config) %}
+{% endfor %}
+
+{% if perms_svc.has_actions() %}
+  {% do perms_svc.activate() %}
+  {% do drop_svc.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
 
-{% do c1.add_port(values.network.smtp_port, {"container_port": values.consts.internal_smtp_port}) %}
-{% do c1.add_storage(values.consts.scans_path, values.storage.scans) %}
-
-{{ tpl.render() | tojson }}
+{{ drop_tpl.render() | tojson }}
