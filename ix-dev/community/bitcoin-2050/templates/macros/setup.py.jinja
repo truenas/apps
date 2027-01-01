@@ -1,0 +1,53 @@
+{% macro setup_script(values) -%}
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path
+import secrets
+
+# The password opens the wallets of the node
+os.umask(0o077)
+
+data_dir = Path({{ values.consts.data_dir | tojson }})
+rpc_enabled = {{ "True" if values.network.rpc_port.bind_mode else "False" }}
+# JSON writes an emoji as two halves, which only a JSON reader joins again
+rpc_user = json.loads({{ values.bitcoin.rpc_user | tojson | tojson }})
+rpc_password = json.loads({{ values.bitcoin.rpc_password | tojson | tojson }})
+
+
+def replace_file(path, content):
+    """The node finds the old file or the new one, never a part of it."""
+    new_file = path.with_name(f"{path.name}.new")
+    new_file.write_bytes(content)
+    os.replace(new_file, path)
+
+
+def is_included_for_every_chain(content, include_line):
+    """A line under a [network] is for this network alone."""
+    for line in content.splitlines():
+        setting = line.split(b"#")[0].strip()
+        if setting.startswith(b"["):
+            return False
+        if setting == include_line:
+            return True
+    return False
+
+
+# This file is rewritten at each start, the other settings of bitcoin.conf are left alone
+rpc_settings = data_dir / "truenas-rpc.conf"
+rpc_auth = ""
+if rpc_enabled:
+    salt = secrets.token_hex(16)
+    password_hmac = hmac.new(salt.encode(), rpc_password.encode(), hashlib.sha256).hexdigest()
+    rpc_auth = f"rpcauth={rpc_user}:{salt}${password_hmac}\n"
+replace_file(rpc_settings, rpc_auth.encode())
+
+node_settings = data_dir / "bitcoin.conf"
+include_line = f"includeconf={rpc_settings.name}".encode()
+content = node_settings.read_bytes() if node_settings.exists() else b""
+if not is_included_for_every_chain(content, include_line):
+    replace_file(node_settings, include_line + b"\n" + content)
+
+print(f"RPC user for other apps: {'set' if rpc_enabled else 'none'}")
+{%- endmacro -%}
