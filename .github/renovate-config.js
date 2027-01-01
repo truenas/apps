@@ -164,6 +164,11 @@ module.exports = {
       ],
     ),
     customVersioning(
+      // vYYYY.MM.DD
+      "^v(?<major>\\d{4})\\.(?<minor>\\d{2})\\.(?<patch>\\d{2})$",
+      ["ghcr.io/fancydirty/mediary-scout"],
+    ),
+    customVersioning(
       // YYYY-MM-DD-rN
       "^(?<major>\\d{4})-(?<minor>\\d{2})-(?<patch>\\d{2})-r(?<build>\\d+)$",
       ["ghcr.io/zoeyvid/npmplus"],
