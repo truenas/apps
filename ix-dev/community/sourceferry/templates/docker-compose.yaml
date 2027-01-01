@@ -1,0 +1,72 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+{% set consts = values.consts %}
+{% set credentials = values.sourceferry %}
+{% set secrets = [credentials.gateway_token, credentials.crawler_token, credentials.searxng_secret] %}
+{% if secrets | map('lower') | unique | list | length != secrets | length %}
+  {% do tpl.funcs.fail("The gateway, Crawl4AI and SearXNG credentials must be different.") %}
+{% endif %}
+
+{% set gateway = tpl.add_container(consts.gateway_container_name, "image") %}
+{% set crawl4ai = tpl.add_container(consts.crawl4ai_container_name, "crawl4ai_image") %}
+{% set searxng = tpl.add_container(consts.searxng_container_name, "searxng_image") %}
+
+{% for service in [gateway, crawl4ai, searxng] %}
+  {% do service.restart.set_policy("unless-stopped") %}
+{% endfor %}
+
+{% set gateway_port = dict(values.network.gateway_port, bind_mode="published", container_port=consts.gateway_port) %}
+{% do gateway.set_user(10001, 10001) %}
+{% do gateway.set_read_only(true) %}
+{% do gateway.deploy.resources.set_profile("medium") %}
+{% do gateway.add_storage("/tmp", {"type": "tmpfs", "size": 64, "mode": "1777"}) %}
+{% do gateway.add_port(gateway_port) %}
+{% do gateway.environment.add_env("LOCAL_WEB_API_TOKEN", credentials.gateway_token) %}
+{% do gateway.environment.add_env("CRAWL4AI_API_TOKEN", credentials.crawler_token) %}
+{% do gateway.environment.add_env("SEARXNG_URL", "http://%s:%d" | format(consts.searxng_container_name, consts.searxng_port)) %}
+{% do gateway.environment.add_env("CRAWL4AI_URL", "http://%s:%d" | format(consts.crawl4ai_container_name, consts.crawl4ai_port)) %}
+{% do gateway.healthcheck.set_custom_test(["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:%d/ready', timeout=5)" | format(consts.gateway_port)]) %}
+{% do gateway.healthcheck.set_timeout(10) %}
+{% do gateway.healthcheck.set_start_period(20) %}
+{% do gateway.healthcheck.set_retries(3) %}
+{% do gateway.depends.add_dependency(consts.searxng_container_name, "service_healthy") %}
+{% do gateway.depends.add_dependency(consts.crawl4ai_container_name, "service_healthy") %}
+
+{% do crawl4ai.set_user(999, 999) %}
+{% do crawl4ai.set_shm_size_mb(1024) %}
+{% do crawl4ai.healthcheck.use_built_in() %}
+{% do crawl4ai.environment.add_env("CRAWL4AI_API_TOKEN", credentials.crawler_token) %}
+{% do crawl4ai.environment.add_env("CRAWL4AI_ALLOW_INTERNAL_URLS", false) %}
+{% do crawl4ai.environment.add_env("CRAWL4AI_ALLOW_INSECURE_TLS", false) %}
+{% do crawl4ai.environment.add_env("CRAWL4AI_HOOKS_ENABLED", false) %}
+
+{% do searxng.set_user(0, 0) %}
+{% do searxng.add_caps(["SETUID", "SETGID"]) %}
+{% do searxng.deploy.resources.set_profile("medium") %}
+{% do searxng.environment.add_env("SEARXNG_SECRET", credentials.searxng_secret) %}
+{% do searxng.environment.add_env("FORCE_OWNERSHIP", false) %}
+{% set settings = {
+  "use_default_settings": true,
+  "server": {
+    "bind_address": "0.0.0.0",
+    "port": consts.searxng_port,
+    "secret_key": "set-via-SEARXNG_SECRET",
+    "limiter": false,
+    "public_instance": false,
+  },
+  "search": {"formats": ["html", "json"]},
+} %}
+{% do searxng.configs.add("searxng-settings", tpl.funcs.to_yaml(settings), "/etc/searxng/settings.yml") %}
+{% do searxng.healthcheck.set_custom_test(["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:%d/', timeout=5)" | format(consts.searxng_port)]) %}
+{% do searxng.healthcheck.set_interval(10) %}
+{% do searxng.healthcheck.set_timeout(10) %}
+{% do searxng.healthcheck.set_start_period(30) %}
+{% do searxng.healthcheck.set_retries(6) %}
+
+{% do tpl.portals.add(gateway_port, {"name": "Gateway Status", "path": "/ready"}) %}
+
+{% set compose = tpl.render() %}
+{# The library has no pids_limit setter. Preserve the limits of the standard deployment. #}
+{% do compose.services[consts.gateway_container_name].deploy.resources.limits.update({"pids": 128}) %}
+{% do compose.services[consts.searxng_container_name].deploy.resources.limits.update({"pids": 256}) %}
+{% do compose.services[consts.crawl4ai_container_name].deploy.resources.limits.update({"pids": 512}) %}
+{{ compose | tojson }}
