@@ -188,7 +188,6 @@ USER_NAMES = {
     129: "tss",
     130: "iperf3",
     131: "_chrony",
-    999: "netdata",
     65534: "nobody",
     **COMMON_ID_NAMES,
 }
@@ -262,7 +261,6 @@ GROUP_NAMES = {
     952: "truenas_sharing_administrators",
     995: "incus-admin",
     996: "incus",
-    997: "netdata",
     999: "docker",
     65534: "nogroup",
     **COMMON_ID_NAMES,

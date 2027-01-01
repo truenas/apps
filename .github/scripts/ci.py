@@ -33,14 +33,18 @@ import yaml
 
 CHANGE_PLATFORM_FOR_IMAGES = [
     "chaptarr/chaptarr",
+    "clickhouse/clickhouse-server",
     "getmeili/meilisearch",
     "ghcr.io/andiwirz/scanvento/api",
     "ghcr.io/euro-office/documentserver",
     "ghcr.io/karakeep-app/karakeep-chrome",
     "ghcr.io/librechat-ai/librechat",
     "ghcr.io/lostb1t/remux",
+    "ghcr.io/rocketchat/rocket.chat",
     "ghcr.io/stalwartlabs/stalwart",
     "ghcr.io/valkey-io/valkey",
+    "mongo",
+    "rabbitmq",
     "redis",
     "valkey/valkey",
 ]
